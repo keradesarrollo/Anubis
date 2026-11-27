@@ -25,7 +25,9 @@ Este es el mapa:
 - Los demás agentes, como en T3 Code (ADR 0012), cada uno con su cuenta y su catálogo en `server/proveedores.ts` y su fila
   en Opciones (`CuentaAgente`): DeepSeek es Claude Code con la API de DeepSeek (`server/deepseek.ts`), y lo mismo
   OpenRouter (`openrouter.ts`, su catálogo filtrado y con buscador), FreeLLMAPI (`freellmapi.ts`, el programa gratis que
-  cada quien instala; Sloth lo busca en esta computadora) y Ollama (`server/ollama.ts`, ejecución de LLMs locales en `http://127.0.0.1:11434` descubiertos vía `/api/tags` o `/v1/models`; ver `docs/ia-local.md`): los cuatro, en `server/otra-api.ts` (ADR 0021); Grok,
+  cada quien instala; Sloth lo busca en esta computadora) y Ollama (`ollama.ts`, los modelos que cada quien corre en su
+  computadora o en la nube de Ollama, ver `docs/ia-local.md`; sin llave, y antes de cada mensaje comprueba que el modelo se cargó con contexto
+  para un hilo, ADR 0029): los cuatro, en `server/otra-api.ts` (ADR 0021); Grok,
   Antigravity, Gemini CLI y omp hablan ACP (`server/acp.ts`, `grok.ts`, `antigravity.ts`, `gemini.ts`, `omp.ts`; Antigravity, con las cuentas de Google que conectes y un proceso por cuenta para todos sus hilos: al acabarse la cuota de una, el hilo sigue con la siguiente; la cuota es la del plan de Google de cada cuenta, gratis o Google AI Pro/Ultra, que Antigravity dice al iniciar sesión y sale en Opciones; Gemini, con llave de API, ADR 0013; omp, con lo que se conecte en su `~/.omp`, y si ya hay un omp instalado se usa ese, sin bajar el de GitHub); Cursor corre su SDK en un puente aparte
   (`cursor.ts`, `cursor-puente.mjs`); Muse Code, su MSP (`muse.ts`); Pi, su RPC con una extensión que le pasa los MCP de
   Sloth (`pi.ts`). Lo que comparten (las instrucciones, la skill por su ruta, los MCP del hilo) está en
@@ -48,7 +50,10 @@ Este es el mapa:
   `/workspaces/.sloth-nube` y la vigila; se entra por la dirección privada del puerto 4848 (`SLOTH_NUBE`), que el
   servidor atiende como a su ventana. La interfaz va como desde la web (`enLaNube`): todo se baja al dispositivo y
   «Actualizar» va por `/api/ventana/…`. La entrada (`licencias/src/web.ts`) ofrece «Abrir Sloth en la nube».
-- `server/sessions.ts`: cada hilo es `data/sessions/<id>.json` (qué es) y `<id>.jsonl` (lo que pasó). Retoma la sesión
+- `server/sessions.ts`: cada hilo es `data/sessions/<id>.json` (qué es) y `<id>.jsonl` (lo que pasó). «Eliminar» quita
+  solo el chat o, con «Eliminar también», sus imágenes y las carpetas de video que Sloth le creó (`carpetasGeneradas`,
+  `server/borrar-hilo.ts`): lo que comparte con otro hilo se queda, y un video en la cola de Redes o YouTube no se borra;
+  lo que estaba en uso se anota en `data/por-borrar.json` y se borra al arrancar o en el siguiente borrado. Retoma la sesión
   del proveedor tras reiniciar, reparte los lotes según la máquina y cierra el proceso de un video del lote al acabar.
   Un chat de Claude, DeepSeek, Codex u OpenCode con su sesión guardada suelta el proceso a la media hora; los demás
   agentes lo conservan hasta comprobar que retoman. `npm run hilo -- <id>` (`scripts/hilo.mjs`) resume un hilo desde esos archivos.
@@ -85,7 +90,10 @@ Este es el mapa:
   sola (`server/estilos-revision.ts`, ADR 0022): se aprueba el que no falla en lo que frena (ADR 0023: lo demás son
   sugerencias, y los acentos rotos y lo que su prueba demuestra los arregla Sloth, `shared/acentos.ts`) y no añade nada
   de riesgo, a su autor se le contesta en su publicación lo que le falta, y el hilo queda como «Aprobado», «Le falta», «Decide tú» (añade algo
-  que tiene que ver una persona) o «No lo aprobaría»; «Revisar», en la publicación, abre ese hilo. El creador también lo
+  que tiene que ver una persona) o «No lo aprobaría»; «Revisar», en la publicación, abre ese hilo. La app de su autor lee
+  esa respuesta (`faltaDeRespuesta` en `shared/revision.ts`, `GET /api/comunidad/estilo/revisados`) y se lo dice donde lo
+  ve (`web/src/EstiloRevisado.tsx`): un aviso a media pantalla, una fila en el menú y en la campana de arriba y, en la
+  ficha de su estilo, la lista de lo que le falta, hasta que lo vuelve a compartir o se aprueba. El creador también lo
   pre-aprueba (ADR 0024): «Pre-aprobar» lo instala como card suya con un borrador para su agente (la prueba y los
   arreglos), y su «Compartir» lo sube a la publicación del autor como «Pre-aprobado por Sloth» (`aprobada = 2`), que ya
   ve toda la comunidad; su autor lo deja así o manda otro. Mientras se revisa el paquete nuevo de uno que ya estaba a la
@@ -103,7 +111,8 @@ Este es el mapa:
 - El estudio de video (`web/src/Estudio.tsx`): toda card cuyas etapas tengan `fase` se ve igual, con las cinco fases
   arriba, la elegida al centro, la línea de tiempo abajo y el chat a la derecha. En la fase Video (`Editor.tsx`), el motor
   en vivo (`server/motor.ts`, ADR 0005) reproduce sin renderizar cualquier proyecto de Remotion y se rehace solo con cada
-  cambio; un clic en el cuadro, una escena o un tramo va al chat como referencia (`Referencia.tsx`).
+  cambio; un clic en el cuadro, una escena o un tramo va al chat como referencia (`Referencia.tsx`). Cada fase y el
+  formato al crear un video llevan su ayuda con un ejemplo (`AyudaVideo.tsx`).
   Los motores y los vigilantes de carpetas se liberan tras cinco minutos sin uso; los hilos a la vista conservan ambos, y
   los que trabajan, sus vigilantes. Las ondas de audio se calculan de una en una y se guardan en bytes, 32 archivos como máximo.
 - El motor de los estilos (`skills/video-base/MOTOR.md`): el agente escribe `momentos.json` (qué se ve en cada
@@ -180,7 +189,9 @@ Este es el mapa:
 - Imágenes (`web/src/EstudioImagenes.tsx`, `EditorImagen.tsx`, `/api/flow/estudio` en `server/flow/index.ts`): pedir una
   imagen sin chat, con un estilo (`shared/estilos-imagen.ts`), un modelo de Flow (la misma fila y cuentas), ChatGPT
   (`server/imagen-codex.ts`) o «Quitar fondo» en tu computadora (`server/flow/recorte.ts`, `video-base/scripts/recorte.py`).
-  El editor marca zonas a mano alzada (cambiar, quitar, conservar). Con «Prompt» y un modelo, `redactar` escribe el pedido
+  El editor marca zonas a mano alzada (cambiar, quitar, conservar; `LienzoZonas.tsx`) y trae ajustes de un clic
+  (`AJUSTES_EDICION_IMAGEN`, cada uno con su ejemplo en `EjemploEdicionImagen.tsx`); «Subir imagen» mete una tuya a la
+  galería para editarla (`/api/flow/estudio/subir`). Con «Prompt» y un modelo, `redactar` escribe el pedido
   y queda un chat de solo lectura de la imagen (`server/flow/hilo-imagen.ts`, `SessionMeta.imagenEstudio`). En `data/imagenes`.
 - El navegador de cada hilo (`electron/navegador.ts`, el globo de `web/src/Navegador.tsx`): el Playwright MCP del agente
   (`server/navegador-agente.ts`, lanzado a demanda por `server/navegador-mcp.mjs`) entra en él por CDP. Sin ventana, un Chrome con `data/navegador`; en lotes, uno limpio.
@@ -199,7 +210,8 @@ Este es el mapa:
   (`licencias/src/comunidad.ts`); cada quien entra con su cuenta gratis (o la clave de su apoyo) y tú, como creador, con la llave de `admin.txt`.
   El feed se ordena por actividad, por lo más reciente o, solo el creador, por «Sin contestar» (`consultaFeed`). Lo ya
   pedido y lo que se adelanta (secciones, comentarios, la página siguiente) vive en `web/src/comunidadDatos.ts`; el
-  buscador, en `/comunidad/buscar` (`consultaBuscar`).
+  buscador, en `/comunidad/buscar` (`consultaBuscar`). «Mi perfil» (`#/comunidad/perfil`, `MiPerfil.tsx`) es su propia
+  página: tu foto, que encuadras con `RecortarFoto.tsx`, tu nombre, tus números y los créditos de Fundador.
   Publicar una mejora (la ven todos): `POST /api/mejoras {texto}`. Un anuncio a nombre del creador, en su tono:
   `docs/agents/anuncios.md`. La rifa (`licencias/src/rifa.ts`): arriba de la comunidad «Participa en la rifa» (`Rifa.tsx`,
   solo quien usa Sloth gratis), en Administrador se arma y se sortea con la ruleta (`RifaAdmin.tsx`); el ganador recibe
@@ -222,7 +234,11 @@ Este es el mapa:
   va en `modelos-3d/plantilla`, sin enseñarse. Sus botones (`server/modelos3d-acciones.ts`, `web/src/Modelos3DAcciones.tsx`):
   «Importar .glb» corre `modelos.py importar` sin agente, en una carpeta temporal que se borra (Draco y Meshopt se
   abren; el decodificador de Draco va con el modelo; detecta animaciones esqueléticas y Mixamo generando componentes Remotion sincronizados con `AnimationMixer` y `SkeletonUtils.clone`); «Nuevo modelo» abre un hilo de `MODELO3D_CARD` (`shared/modelos3d.ts`,
-  no sale en el inicio) en su propia carpeta, `<trabajo>/modelos-3d/<nombre>` (skill `modelos-3d`, §6). Cada ficha permite «Borrar modelo» (`DELETE /api/modelos3d/:id` con diálogo `<Confirm>`, protegiendo la plantilla del sistema y rutas contra path traversal).
+  no sale en el inicio) en su propia carpeta, `<trabajo>/modelos-3d/<nombre>` (skill `modelos-3d`, §6). Cada modelo tiene
+  su editor (`#/modelos-3d/editar/<id>`): el visor con su chat (el de sus variantes, junto), las operaciones para pedirle al
+  agente (`OPERACIONES_3D`, con su ayuda), el formulario de `BorradorModelo3D.tsx` y mover, girar o escalar sus piezas a
+  mano, que se guarda aparte (`server/modelos3d-ediciones.ts`, `data/modelos3d-ediciones/<id>.json`) y solo lo aplica el
+  visor: los videos usan el modelo como está en la skill. Cada ficha permite «Borrar modelo» (`DELETE /api/modelos3d/:id` con diálogo `<Confirm>`, protegiendo la plantilla del sistema y rutas contra path traversal).
 - Los subtítulos (`server/subtitulos.ts`, `web/src/Subtitulos.tsx`): en la Entrega de un hilo (`Final.tsx`), gratis y sin
   agente. `video-base/scripts/subtitulos.py` transcribe el video terminado con el transcriptor local; el servidor arma los
   renglones, el .srt y un .ass, y FFmpeg graba una copia en `<carpeta del video>/subtitulos/<video>/`, fuera de `out/`
@@ -272,10 +288,13 @@ Este es el mapa:
   `web/src/items.ts`, la elección de modelo de `shared/modelos.ts` y los trazos de `web/src/trazos.ts`: nada de eso
   puede importar paquetes. Pestañas: Inicio (estilos y hilo nuevo con las líneas del compositor), Hilos (el chat en vivo
   y «Cómo va el video»), Mis videos (ver, guardar en la galería, compartir), Comunidad y Más. Compilar: `publicacion.md`.
-- Los temas (`web/src/temas.ts`, Opciones → Apariencia): «Sloth», el de siempre, y «Cristal», grises y cristal. Cada
-  uno es `data-tema` en la raíz y su archivo `web/src/temas/<id>.css`, que cambia variables y estilos solo bajo su atributo;
-  los colores de los demás .css van en variables. Un tema puede encender los fondos de signos (`CampoAscii.tsx`) y el
-  movimiento (`Movimiento.tsx`), quietos con «reducir movimiento». Se guarda en el navegador.
+- Los temas (`web/src/temas.ts`, Opciones → Apariencia): «Sloth», el de siempre, «Claro», de día, y «Cristal», grises y
+  cristal. Cada uno es `data-tema` en la raíz y su archivo `web/src/temas/<id>.css`, que cambia variables y estilos solo
+  bajo su atributo; los colores de los demás .css van en variables. Un tema puede encender los fondos de signos
+  (`CampoAscii.tsx`) y el movimiento (`Movimiento.tsx`), quietos con «reducir movimiento». Se guarda en el navegador, y
+  la ventana de Electron pinta su barra de título con el fondo del tema (`pintar`, `electron/main.ts`).
+- Los proyectos de la barra lateral (`web/src/Proyectos.tsx`): carpetas que se arman a mano con `proyecto` de cada hilo
+  (`POST /api/sessions/<id>/proyecto`). Van arriba de las fechas; lo de dentro se agrupa igual (los lotes juntos).
 - `web/src`: React. `api.ts` habla con el servidor; `eventos.ts` guarda los eventos fuera de `App`, `items.ts` los junta
   en bloques y `Timeline.tsx` los dibuja; `Composer.tsx` es el campo de texto. Un desplegable es siempre `Desplegable`
   (`Desplegable.tsx`, sobre el `Picker` del compositor), nunca un `<select>`: un test lo para.

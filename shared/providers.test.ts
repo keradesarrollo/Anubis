@@ -13,7 +13,8 @@ test('proveedorDe: el prefijo dice el agente; sin prefijo, o con uno que no es d
   // Los de OpenRouter también: el prefijo es solo lo de antes del primer `:`.
   assert.equal(proveedorDe('openrouter:thinkingmachines/inkling-2-small:free'), 'openrouter')
   assert.equal(proveedorDe('freellmapi:auto:coding'), 'freellmapi')
-  assert.equal(proveedorDe('ollama:llama3.2:latest'), 'ollama')
+  // Los de Ollama llevan su etiqueta tras otro `:`.
+  assert.equal(proveedorDe('ollama:llama3.2:1b'), 'ollama')
   assert.equal(proveedorDe('otro:modelo'), 'claude')
 })
 

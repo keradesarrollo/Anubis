@@ -18,6 +18,7 @@ import { startOpenCode } from './opencode.ts'
 import { OTROS } from './proveedores.ts'
 import { guardar } from './disco.ts'
 import { resumenDelHilo } from './relevo.ts'
+import { VIDEOS_SIN_AVISO } from '../shared/limites.ts'
 
 /**
  * Cuántos agentes trabajan a la vez mientras un lote espera: uno por cada 3 hilos de CPU (un render ya abre un Chrome por
@@ -42,6 +43,16 @@ const PREGUNTAS = /AskUserQuestion|request_user_input/i
 const DISCO = 15e9
 /** Cuántas caídas seguidas se retoman solas. Más es que algo se rompe cada vez, y lo decide el usuario. */
 const RETOMAS = 2
+/**
+ * Un error pasajero del proveedor: saturado, un 500, se tardó en contestar. Lo mismo que `errorLlano` (web/src/items.ts)
+ * llama «no respondió». Un límite de uso no lo es: reintentarlo no sirve hasta que se renueve.
+ */
+const PASAJERO = /overload|API Error:? 5\d\d|\b(500|502|503|504|529)\b|ETIMEDOUT|timed? ?out|service unavailable|internal server error|internal error|bad gateway/i
+const LIMITE = /hit your .*limit|usage limit|rate.?limit|out of usage|spend limit|credit balance|quota|\b429\b|\b402\b/i
+/** Lo que espera Sloth antes de cada reintento de un error pasajero: 30 s el primero, 60 s el segundo. */
+const ESPERA_REINTENTO = 30_000
+/** Lo que se le manda al agente al retomar, igual que «Reintentar» (`REINTENTAR` de web/src/items.ts). */
+const SIGUE = 'Sigue donde te quedaste.'
 /**
  * Cuánto espera el proceso de un video del lote, tras un turno que acabó bien, antes de cerrarse (cada uno ocupa cientos
  * de MB). Con margen: al acabar el turno, Claude Code aún puede abrir otro él solo, por una tarea en segundo plano que
@@ -220,11 +231,23 @@ export class Sessions {
     return primerUsuario(join(this.dir, `${id}.jsonl`))
   }
 
-  /** Panel de etapas: la carpeta del hilo, que el usuario cambia por otra (`server/etapas.ts`). */
-  setCarpeta(id: string, carpeta: string) {
+  /**
+   * Panel de etapas: la carpeta del hilo, que el usuario cambia por otra (`server/etapas.ts`). Con `nueva`, la creó Sloth
+   * para este hilo y queda en `carpetasGeneradas`: al eliminar el hilo con sus archivos, son las que se borran.
+   */
+  setCarpeta(id: string, carpeta: string, nueva = false) {
     const meta = this.metas.get(id)
     if (!meta) return
+    const carpetaAnterior = meta.carpeta
     meta.carpeta = carpeta
+    if (nueva) {
+      // Un hilo de antes no las anotaba: la suya era la de la línea `Carpeta:` de su primer mensaje.
+      if (!meta.carpetasGeneradas) {
+        const original = this.primerUsuario(id)?.text.match(/(?:^|\n)Carpeta: ([\p{L}\p{N}_-]+)\s*$/u)?.[1]
+        meta.carpetasGeneradas = original && original === carpetaAnterior ? [original] : []
+      }
+      meta.carpetasGeneradas.push(carpeta)
+    }
     this.save(meta)
   }
 
@@ -247,7 +270,7 @@ export class Sessions {
 
   /** Con `carpeta`, el hilo nace sabiendo dónde trabaja: la de su video, nuevo o que ya existe. */
   /** Con `generarTitulo`, su agente le pone un título corto en su primer turno (`server/titulos.ts`). */
-  create(input: { cardId: string; title: string; model: string; effort?: string; cwd: string; carpeta?: string; generarTitulo?: boolean; imagenEstudio?: string }): SessionMeta {
+  create(input: { cardId: string; title: string; model: string; effort?: string; cwd: string; carpeta?: string; carpetasGeneradas?: string[]; generarTitulo?: boolean; imagenEstudio?: string; modelo3d?: SessionMeta['modelo3d'] }): SessionMeta {
     const now = Date.now()
     const { generarTitulo, ...campos } = input
     const meta: SessionMeta = { id: now.toString(36) + Math.random().toString(36).slice(2, 6), ...campos, ...(generarTitulo ? { tituloPendiente: input.title } : {}), createdAt: now, updatedAt: now, running: false }
@@ -257,13 +280,23 @@ export class Sessions {
     return meta
   }
 
+  /** Un chat de «Modelos 3D» pasa a editar otro modelo (una variante del que hizo): su editor es el de ese. */
+  editarModelo3D(id: string, modelo: string) {
+    const meta = this.metas.get(id)
+    if (!meta?.modelo3d) throw new Error('No existe el chat del modelo 3D.')
+    meta.modelo3d.editando = modelo
+    delete meta.archived
+    this.save(meta)
+  }
+
   /** Lo que pasó en el chat de una imagen del estudio (`hilo-imagen.ts`), sin mandarle nada a un agente. */
   registrarImagen(id: string, ...events: AgentEvent[]) {
     if (!this.metas.get(id)?.imagenEstudio) return
     for (const event of events) this.emit(id, event)
   }
 
-  send(id: string, text: string, skill?: SkillRef, images: string[] = []): void {
+  /** `visible`: lo que se ve del mensaje en el chat, si no es todo lo que va al agente (el pedido de un modelo 3D). */
+  send(id: string, text: string, skill?: SkillRef, images: string[] = [], visible = text): void {
     if (text.trim() === '/compact' && !images.length) return this.compactar(id)
     if (this.compactando.has(id)) throw new Error('Espera a que termine la compactación.')
     const meta = this.metas.get(id)
@@ -274,7 +307,7 @@ export class Sessions {
       this.empezar(meta)
       return this.steer(id, text, images)
     }
-    this.emit(id, { t: 'user', text, at: Date.now(), ...(images.length ? { images } : {}) })
+    this.emit(id, { t: 'user', text: visible, at: Date.now(), ...(images.length ? { images } : {}) })
     this.turno(meta, text, skill, images)
   }
 
@@ -312,7 +345,7 @@ export class Sessions {
   crearLote(input: { cardId: string; model: string; effort?: string; cwd: string }, videos: { title: string; text: string; carpeta: string }[], skill?: SkillRef, images: string[] = []): SessionMeta[] {
     const lote = Date.now().toString(36)
     const metas = videos.map((v, i) => {
-      const meta = this.create({ ...input, title: v.title })
+      const meta = this.create({ ...input, title: v.title, carpetasGeneradas: [v.carpeta] })
       meta.lote = { id: lote, n: i + 1, de: videos.length, carpeta: v.carpeta }
       if (skill) meta.skill = skill.name
       meta.pendiente = { text: v.text, ...(images.length ? { images } : {}) }
@@ -321,6 +354,21 @@ export class Sessions {
     })
     this.repartir()
     return metas
+  }
+
+  /**
+   * Un video suelto a la cola, en vez de arrancarlo con otros dos trabajando (el aviso de `AvisoVideos.tsx`): su primer
+   * mensaje ya a la vista, y `repartir` lo arranca cuando trabajen menos de `VIDEOS_SIN_AVISO`.
+   */
+  encolar(id: string, text: string, skill?: SkillRef, images: string[] = []) {
+    const meta = this.metas.get(id)
+    if (!meta) return
+    if (skill) meta.skill = skill.name
+    meta.enCola = true
+    meta.pendiente = { text, ...(images.length ? { images } : {}) }
+    this.emit(id, { t: 'user', text, at: Date.now(), ...(images.length ? { images } : {}) })
+    this.save(meta)
+    this.repartir()
   }
 
   /** «Empezar ya»: el video no espera su turno. */
@@ -343,6 +391,7 @@ export class Sessions {
     const p = meta.pendiente
     if (!p) return
     delete meta.pendiente
+    delete meta.enCola
     if (meta.lote) delete meta.lote.pausa
     this.turno(meta, p.text, undefined, p.images)
   }
@@ -355,8 +404,16 @@ export class Sessions {
     const todos = [...this.metas.values()]
     let trabajan = todos.filter((m) => m.running || m.background?.length).length
     const esperan = todos.filter((m) => m.pendiente && !m.lote?.pausa).sort((a, b) => a.createdAt - b.createdAt || (a.lote?.n ?? 0) - (b.lote?.n ?? 0))
-    // Los sueltos arrancan siempre, y cuentan: un lote no arranca si con ellos ya no cabe.
-    for (const meta of esperan.filter((m) => !m.lote)) {
+    // Los sueltos arrancan siempre, y cuentan: un lote no arranca si con ellos ya no cabe. Los que se pusieron en la cola,
+    // uno a uno, mientras trabajen menos videos de los que van sin aviso.
+    for (const meta of esperan.filter((m) => !m.lote && !m.enCola)) {
+      trabajan++
+      this.empezar(meta)
+    }
+    let videos = this.videosTrabajando()
+    for (const meta of esperan.filter((m) => m.enCola)) {
+      if (videos >= VIDEOS_SIN_AVISO) break
+      videos++
       trabajan++
       this.empezar(meta)
     }
@@ -373,8 +430,9 @@ export class Sessions {
 
   /**
    * Lo que una caída (del servidor o del proceso del agente) dejó a medias. Lo que le escribiste y el agente no llegó a
-   * leer se le vuelve a mandar. Un video de un lote, que nadie mira mientras trabaja, además sigue solo donde se quedó.
-   * Espera su turno como cualquier video del lote; un hilo suelto arranca ya.
+   * leer se le vuelve a mandar. Un turno cortado sigue solo donde se quedó, en un lote o en un hilo suelto: perder dos
+   * horas de trabajo por una caída y tener que pedirle que siga era la queja de la comunidad. Lo de un lote también sigue
+   * si solo se cortó lo de segundo plano. Espera su turno como cualquier video del lote; un hilo suelto arranca ya.
    */
   private retomar(meta: SessionMeta, mensajes: Mensaje[], cortado: boolean, tareas: string[]) {
     if ((meta.retomas ?? 0) >= RETOMAS) return
@@ -382,7 +440,7 @@ export class Sessions {
     if (mensajes.length) {
       const varios = mensajes.length > 1
       text = `(Sloth se cerró antes de que leyeras ${varios ? 'estos mensajes' : 'este mensaje'}. Te ${varios ? 'los' : 'lo'} vuelvo a mandar.)\n\n${mensajes.map((m) => m.text).join('\n\n')}`
-    } else if (meta.lote && (cortado || tareas.length)) {
+    } else if (cortado || (meta.lote && tareas.length)) {
       const muerto = tareas.length ? `, y se cortó lo que corría en segundo plano (${tareas.join('; ')})` : ''
       text = `(Sloth se cerró a mitad de tu trabajo${muerto}.) Continúa donde te quedaste. Antes, mira en tu carpeta qué quedó a medias: un render o un subagente cortado no terminó.`
     }
@@ -392,6 +450,31 @@ export class Sessions {
     meta.pendiente = { text, ...(images.length ? { images } : {}) }
     this.save(meta)
     setTimeout(() => this.repartir())
+  }
+
+  /**
+   * Tras un error pasajero del proveedor, Sloth le pide que siga, como «Reintentar», tras un rato que crece con cada
+   * intento. No si mientras tanto le escribiste o ya volvió a trabajar: ya siguió con eso.
+   */
+  private reintentar(meta: SessionMeta, cierre: number) {
+    const n = (meta.retomas ?? 0) + 1
+    const espera = ESPERA_REINTENTO * n
+    meta.retomas = n
+    this.save(meta)
+    this.emit(meta.id, { t: 'info', text: `Suele ser pasajero: Sloth lo reintenta sola en ${espera / 1000} segundos (intento ${n} de ${RETOMAS}).` })
+    clearTimeout(this.reintentos.get(meta.id))
+    const reloj = setTimeout(() => {
+      this.reintentos.delete(meta.id)
+      const m = this.metas.get(meta.id)
+      if (!m || m.running || m.pendiente) return
+      const ultimo = this.load(m.id).findLast((e) => e.t === 'user' || e.t === 'turn_end')
+      if (ultimo?.t !== 'turn_end' || ultimo.at !== cierre) return
+      m.pendiente = { text: SIGUE }
+      this.save(m)
+      this.repartir()
+    }, espera)
+    reloj.unref?.()
+    this.reintentos.set(meta.id, reloj)
   }
 
   /**
@@ -491,6 +574,14 @@ export class Sessions {
     this.save(meta)
   }
 
+  /** Lo mete en una carpeta de «Proyectos» de la barra lateral; sin nombre, lo saca. No cambia su fecha. */
+  aProyecto(id: string, proyecto: string) {
+    const meta = this.metas.get(id)
+    if (!meta) return
+    meta.proyecto = proyecto || undefined
+    this.save(meta)
+  }
+
   /** Un hilo archivado no espera respuesta: si está quieto, su proceso se cierra. */
   archive(id: string, archived: boolean) {
     const meta = this.metas.get(id)
@@ -564,12 +655,17 @@ export class Sessions {
   }
 
   /** Borra la sesión del disco. Con el agente trabajando no: se cortaría a medias. */
-  remove(id: string) {
+  /**
+   * `borrarArchivos` aparta los archivos del hilo (`server/borrar-hilo.ts`) después de cerrar su agente y antes de borrar
+   * el hilo: si falla, el hilo se queda.
+   */
+  remove(id: string, borrarArchivos?: () => void) {
     const meta = this.metas.get(id)
     if (!meta) return
     if (meta.running || meta.background?.length) throw new Error('El agente sigue trabajando en este hilo. Detenlo antes de eliminarlo.')
     this.cerrar(id)
     this.cerrarRegistro(id)
+    borrarArchivos?.()
     this.metas.delete(id)
     this.events.delete(id)
     rmSync(join(this.dir, `${id}.json`), { force: true })
@@ -598,6 +694,8 @@ export class Sessions {
   private relojes = new Map<string, ReturnType<typeof setTimeout>>()
   /** Los que dejaron un despertador (ScheduleWakeup, CronCreate): vive dentro del proceso, y cerrarlo lo perdería. */
   private despertadores = new Set<string>()
+  /** Los reintentos solos que esperan su rato, por hilo (`reintentar`). */
+  private reintentos = new Map<string, ReturnType<typeof setTimeout>>()
 
   /**
    * Cuando lo de segundo plano (subagentes, comandos, un Monitor) termina con el turno ya acabado, el hilo lo dice: el
@@ -821,8 +919,13 @@ export class Sessions {
         catch (error) { this.emit(id, { t: 'info', text: `No se pudo compactar: ${error instanceof Error ? error.message : String(error)}` }) }
       })
     }
-    // Una caída es de este hilo y se retoma sola; un error del proveedor (un límite de uso) le pasaría a todos.
-    if (event.t === 'turn_end' && !event.ok && !event.caida && meta.lote) this.pausar(meta.lote.id, `«${meta.title}»: ${event.error ?? 'se detuvo'}`)
+    // Una caída es de este hilo y se retoma sola, y un error pasajero se reintenta solo; otro error del proveedor (un
+    // límite de uso) le pasaría a todos los del lote.
+    if (event.t === 'turn_end' && !event.ok && !event.caida) {
+      const error = event.error ?? ''
+      if (PASAJERO.test(error) && !LIMITE.test(error) && (meta.retomas ?? 0) < RETOMAS) this.reintentar(meta, event.at)
+      else if (meta.lote) this.pausar(meta.lote.id, `«${meta.title}»: ${error || 'se detuvo'}`)
+    }
     // Los lotes liberan pronto su proceso; un chat lo conserva para volver y se cierra tras un reposo más largo.
     this.ocioso(id, meta, event)
     this.avisarFondo(id, meta, event, habia)

@@ -3,7 +3,7 @@ import type { AdjuntoComunidad, Autor, AvisoComunidad, CategoriaComunidad, Comen
 import { api, ErrorApi } from './api'
 import { abiertaGuardada, BORRADA, buscarAqui, conocidas, consulta as consultaDe, guardado, guardar as guardarVista, guardarAbierta, indiceListo, olvidar, olvidarTodo, palabrasDe, pedir, pedirIndice, pedirPublicacion, precargarPublicacion, precargarVista, recordar, ultimoFeed } from './comunidadDatos'
 import { Confirm } from './Confirm'
-import { Escribir, type Escrito, subirImagen } from './Escribir'
+import { Ampliada, Escribir, type Escrito, subirImagen } from './Escribir'
 import { TarjetasEnlaces } from './Enlaces'
 import { abrirBorrador, abrirHilo, CompartirTuyo, type Instalado, TrasInstalar } from './Estilos'
 import { LINK } from './etiquetas'
@@ -521,7 +521,7 @@ export function Comunidad() {
           {yo && (
             <Bienvenida
               yo={yo}
-              onNombre={() => setPerfil({})}
+              onNombre={irAMiPerfil}
               onPresentarse={() => abrirCompositor('general', '¡Hola! Soy…')}
               onComentar={() => irA('hice')}
             />
@@ -614,7 +614,7 @@ export function Comunidad() {
                   ))}
                 </div>
               )}
-              <button className="com-perfil" disabled={!yo} onClick={() => setPerfil({})}>
+              <button className="com-perfil" disabled={!yo} onClick={irAMiPerfil}>
                 <Cara autor={yo} tam="chica" />
                 {yo?.nombre ? 'Tu perfil' : 'Ponte tu nombre'}
               </button>
@@ -656,8 +656,12 @@ export function Comunidad() {
   )
 }
 
+/** De vuelta a la comunidad, y a «Mi perfil» (`MiPerfil.tsx`), que es su propia página. */
+export const irAComunidad = () => void (location.hash = '/comunidad')
+export const irAMiPerfil = () => void (location.hash = '/comunidad/perfil')
+
 /** La cara de alguien: su foto, el logo de Sloth si es el creador sin foto, o su inicial. */
-function Cara({ autor, tam = '' }: { autor?: Autor; tam?: '' | 'chica' | 'grande' }) {
+export function Cara({ autor, tam = '' }: { autor?: Autor; tam?: '' | 'chica' | 'grande' | 'enorme' }) {
   // La de un Fundador o un Donador PRO lleva su aro: se distingue también donde solo sale su cara.
   // (`aro-`, porque `grande` ya es un tamaño de cara.)
   const clase = `com-cara ${tam}${autor?.insignia === 'fundador' || autor?.insignia === 'grande' ? ` aro-${autor.insignia}` : ''}`
@@ -675,7 +679,7 @@ function Cara({ autor, tam = '' }: { autor?: Autor; tam?: '' | 'chica' | 'grande
  * Las insignias, de más a menos. Fundador: corona con joyas y los tres colores de Sloth (coral, ámbar y verde). Donador
  * PRO: lo mismo en oro y crema, con una estrella. Apoya: solo el texto.
  */
-const INSIGNIAS = {
+export const INSIGNIAS = {
   fundador: { texto: 'Fundador', icono: 'corona', colores: ['var(--bad)', 'var(--amber-2)', 'var(--ok)'] },
   grande: { texto: 'Donador PRO', icono: 'estrella', colores: ['var(--amber)', 'color-mix(in srgb, var(--amber-2) 20%, var(--text))', 'var(--amber)'] },
   apoya: { texto: 'Apoya', icono: null, colores: null }
@@ -1289,11 +1293,7 @@ function Abierta(props: {
         )}
       </div>
 
-      {ampliada && (
-        <div className="lightbox" onClick={() => setAmpliada(null)}>
-          <img src={ampliada} alt="" />
-        </div>
-      )}
+      {ampliada && <Ampliada src={ampliada} onCerrar={() => setAmpliada(null)} />}
       {reportando && p && (
         <Reportar
           que={reportando.que}
@@ -1439,6 +1439,7 @@ function Comentar(props: {
   const [encima, setEncima] = useState(false)
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState('')
+  const [ampliada, setAmpliada] = useState<string | null>(null)
   const ref = useRef<HTMLTextAreaElement>(null)
   const elegir = useRef<HTMLInputElement>(null)
   useLayoutEffect(() => {
@@ -1551,7 +1552,7 @@ function Comentar(props: {
         <div className="esc-fotos com-comentar-fotos">
           {fotos.map((a) => (
             <div key={a.llave} className="esc-miniatura">
-              <img src={a.url} alt="" />
+              <img src={a.url} alt="" title="Ver en grande" onClick={() => setAmpliada(a.url)} />
               <button title="Quitar" onClick={() => setFotos((l) => l.filter((x) => x !== a))}>
                 ×
               </button>
@@ -1563,6 +1564,7 @@ function Comentar(props: {
         </div>
       )}
       {error && <div className="com-comentar-error">{error}</div>}
+      {ampliada && <Ampliada src={ampliada} onCerrar={() => setAmpliada(null)} />}
     </div>
   )
 }

@@ -37,3 +37,6 @@ export type Programa = Exclude<Proveedor, (typeof EN_CLAUDE)[number]>
 
 /** El programa que corre a cada agente: DeepSeek, OpenRouter, FreeLLMAPI y Ollama usan el mismo Claude Code. */
 export const programaDe = (p: Proveedor): Programa => ((EN_CLAUDE as readonly Proveedor[]).includes(p) ? 'claude' : (p as Programa))
+
+/** Ollama no tiene llave: se guarda la que su guía manda poner en `ANTHROPIC_AUTH_TOKEN`, que no mira. */
+export const LLAVE_OLLAMA = 'ollama'

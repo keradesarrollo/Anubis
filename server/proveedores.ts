@@ -22,7 +22,7 @@ import { cuentaPi, llavesPi, modelosPi, salirPi, startPi } from './pi.ts'
  *
  * `como` dice cómo se conecta, para que Opciones lo explique: en una ventana del agente (`ventana`), en el navegador con
  * un enlace (`navegador`) o pegando una llave de API (`llave`: DeepSeek, OpenRouter, FreeLLMAPI y Gemini; se guarda con
- * `/api/<agente>/acceso`).
+ * `/api/<agente>/acceso`). Ollama va como los de llave, aunque no la tiene: lo que se guarda es dónde está.
  */
 export interface Otro {
   como: 'ventana' | 'navegador' | 'llave'

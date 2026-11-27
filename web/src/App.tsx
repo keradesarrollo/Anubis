@@ -1,6 +1,6 @@
 import { lazy, memo, Suspense, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CANAL_CARD, IDEAS_CARD } from '../../shared/ideas' // ideas
-import { MODELO3D_CARD } from '../../shared/modelos3d' // modelos 3D
+import { chatsPorModelo3D, MODELO3D_CARD, rutaEditor3D } from '../../shared/modelos3d' // modelos 3D
 import { PUBLICACIONES_CARD } from '../../shared/publicaciones' // «Organizar en chat» de YouTube
 import { REVISION_CARD } from '../../shared/revision' // revisión de estilos
 import type { Afinado, AvanceCorto, AvisoComunidad, Card, Marcas, RifaGanada, Model, Previa, Serie, ServerPush, SessionMeta, VideoHecho } from '../../shared/types'
@@ -18,6 +18,7 @@ import { useDesplazando } from './desplazando'
 import { useRecordado } from './recordado'
 import { avisarAnuncio, useAvisos } from './avisos'
 import { TituloDeFila, useBarraPlegada, vistaDeLote, vistaDeVideo, type Plegado, type Vista } from './Barra'
+import { aProyecto, ElegirProyecto, nombresDeProyectos, ProyectoFila, proyectosDe } from './Proyectos'
 import { Composer, Icon, Picker, type Choice, type Draft } from './Composer'
 import { LINK, pedirMejora, threadIcons, threadRef } from './etiquetas'
 import { Confirm } from './Confirm'
@@ -36,7 +37,10 @@ import { CON_CHATGPT, conOpenCode, conPrimero, elegirModelos, lineaSubagentes, M
 import { AvisoEquipo } from './Equipo' // tu equipo
 import { MisVideos, Rejilla, VideoDe } from './MisVideos'
 import { abrirPublicacion, Comunidad } from './Comunidad' // comunidad
+import { AyudaCrearVideo } from './AyudaVideo'
+import { MiPerfil } from './MiPerfil' // comunidad: «Mi perfil», su propia página
 import { abrirBorrador, CompartirEstilo, ImportarEstilo, incompletosGuardados, marcarIncompletos } from './Estilos' // estilos compartidos
+import { AvisoDeRevision, LoQueLeFalta, pedirRevisados, RevisadosEnMenu, useRevisado } from './EstiloRevisado' // el estilo que se revisó y no se aprobó
 import { GuiaVista } from './Guia'
 import { PedirMejora } from './PedirMejora' // comunidad
 import { Icono } from './Iconos'
@@ -75,11 +79,11 @@ type View =
   | { kind: 'opciones'; seccion?: string; apartado?: string }
   | { kind: 'videos'; estilo?: string }
   | { kind: 'estilos' } // el catálogo de estilos
-  | { kind: 'modelos3d' } // modelos 3D
+  | { kind: 'modelos3d'; modeloId?: string } // modelos 3D; con `modeloId`, su editor
   | { kind: 'imagenes'; imagenId?: string } // estudio de Imágenes, o el editor de una
   /** Redes: la producción, Ideas, las publicaciones, el calendario y las cuentas (`CentroRedes.tsx`). */
   | { kind: 'redes'; apartado?: ApartadoRedes; canalId?: string }
-  | { kind: 'comunidad' } // comunidad
+  | { kind: 'comunidad'; perfil?: boolean } // comunidad; `perfil`, «Mi perfil» (su propia página)
   | { kind: 'admin'; pestana?: PestanaAdmin } // Administrador, solo en la computadora del creador
   /** La revisión de YouTube (`youtube-ruta.ts`): `volver` es la vista de donde se abrió. */
   | { kind: 'youtube'; cardId?: string; ruta?: string; volver: string }
@@ -111,9 +115,9 @@ function readHash(): View {
     return VENTA && seccion === 'ideas' ? { kind: 'redes' }
       : { kind: 'redes', apartado: seccion, canalId: seccion === 'ideas' ? apartado || undefined : undefined }
   }
-  if (kind === 'modelos-3d') return { kind: 'modelos3d' } // modelos 3D
+  if (kind === 'modelos-3d') return { kind: 'modelos3d', modeloId: id === 'editar' && apartado && /^[\w-]+$/.test(apartado) ? apartado : undefined } // modelos 3D
   if (kind === 'imagenes') return { kind: 'imagenes', imagenId: id === 'editar' ? apartado : undefined }
-  if (kind === 'comunidad' || kind === 'mejoras') return { kind: 'comunidad' } // comunidad (antes, Mejoras)
+  if (kind === 'comunidad' || kind === 'mejoras') return { kind: 'comunidad', ...(id === 'perfil' ? { perfil: true } : {}) } // comunidad (antes, Mejoras)
   if (kind === 'admin') return { kind: 'admin', pestana: esPestanaAdmin(id) ? id : undefined }
   return { kind: 'new', cardId: kind === 'new' ? id : undefined }
 }
@@ -148,9 +152,9 @@ function go(view: View) {
           : view.kind === 'videos'
             ? `/mis-videos${view.estilo ? `/${view.estilo}` : ''}`
             : view.kind === 'modelos3d' // modelos 3D
-              ? '/modelos-3d'
+              ? view.modeloId ? rutaEditor3D(view.modeloId) : '/modelos-3d'
               : view.kind === 'comunidad' // comunidad
-              ? '/comunidad'
+              ? `/comunidad${view.perfil ? '/perfil' : ''}`
               : view.kind === 'admin'
               ? `/admin${view.pestana ? `/${view.pestana}` : ''}`
               : view.cardId
@@ -293,7 +297,14 @@ export function App() {
     }
   }, [])
 
-  const openId = view.kind === 'session' ? view.id : null
+  // Los chats de un modelo 3D se abren en su editor (`Modelos3D.tsx`), no como un hilo suelto.
+  const chats3D = useMemo(() => chatsPorModelo3D(sessions), [sessions])
+  const destino3D = view.kind === 'session' ? sessions.find((s) => s.id === view.id)?.modelo3d : undefined
+  useEffect(() => {
+    if (destino3D) location.replace(rutaEditor3D(destino3D.editando ?? destino3D.resultado))
+  }, [destino3D])
+  const grupo3D = view.kind === 'modelos3d' && view.modeloId ? chats3D.get(view.modeloId) : undefined
+  const openId = view.kind === 'session' ? view.id : grupo3D?.[0]?.id ?? null
   abierto.current = openId
   // El servidor manda los eventos del hilo abierto. El que se deja se guarda para volver, si no trabaja (`eventos.ts`).
   const deSesiones = useRef(sessions)
@@ -394,18 +405,33 @@ export function App() {
     if (icon) threadIcons.set(s.id, icon)
   }
   const archived = sessions.filter((s) => s.archived)
-  // Los videos de un lote van juntos, donde cae el más reciente.
-  const lista: (SessionMeta | SessionMeta[])[] = []
-  const lotes = new Map<string, SessionMeta[]>()
-  for (const s of sessions.filter((s) => !s.archived)) {
-    if (!s.lote) {
-      lista.push(s)
-      continue
+  // Los videos de un lote van juntos, donde cae el más reciente. Los de un proyecto, en su carpeta (`Proyectos.tsx`).
+  const agrupar = (hilos: SessionMeta[]) => {
+    const lista: (SessionMeta | SessionMeta[])[] = []
+    const lotes = new Map<string, SessionMeta[]>()
+    for (const s of hilos) {
+      // De los chats de un mismo modelo 3D, la barra enseña solo el más nuevo: los demás están en su editor.
+      if (s.modelo3d && chats3D.get(s.modelo3d.resultado)?.[0]?.id !== s.id) continue
+      if (!s.lote) {
+        lista.push(s)
+        continue
+      }
+      let grupo = lotes.get(s.lote.id)
+      if (!grupo) lotes.set(s.lote.id, (grupo = [])), lista.push(grupo)
+      grupo.push(s)
     }
-    let grupo = lotes.get(s.lote.id)
-    if (!grupo) lotes.set(s.lote.id, (grupo = [])), lista.push(grupo)
-    grupo.push(s)
+    return lista
   }
+  const lista = agrupar(sessions.filter((s) => !s.archived && !s.proyecto))
+  const proyectos = proyectosDe(sessions).map((p) => ({ ...p, items: agrupar(p.hilos) }))
+  const [proyectosAbiertos, setProyectosAbiertos] = useStored<Record<string, boolean>>('proyectos', {})
+  /** Una carpeta, abierta si la abriste o si el hilo que miras está en ella. */
+  const abiertoProyecto = (p: { nombre: string; hilos: SessionMeta[] }) => proyectosAbiertos[p.nombre] ?? p.hilos.some((s) => s.id === openId)
+  // El + de una carpeta: el chat nuevo nace en ella. Se olvida al salir del chat nuevo.
+  const [proyectoNuevo, setProyectoNuevo] = useState<string | null>(null)
+  useEffect(() => {
+    if (view.kind !== 'new') setProyectoNuevo(null)
+  }, [view.kind])
   const [abiertos, setAbiertos] = useStored<Record<string, boolean>>('lotes', {})
   /** Un lote con sus videos en orden. Abierto si lo abriste, o si el hilo que miras es de este lote. */
   const delLote = (grupo: SessionMeta[]) => {
@@ -441,6 +467,7 @@ export function App() {
   useEffect(() => {
     let sabidos = 0
     let pedida = 0
+    let mirados = false
     const pedir = async () => {
       if (document.visibilityState !== 'visible' && Date.now() - pedida < 600_000) return
       pedida = Date.now()
@@ -448,6 +475,10 @@ export function App() {
         const { sinLeer, rifa } = await api<{ sinLeer: number; rifa?: RifaGanada }>('/api/comunidad/avisos?cuenta')
         setAvisosComunidad(sinLeer)
         if (rifa) avisarGanasteRifa(rifa)
+        // Lo que la revisión contesta de un estilo tuyo llega como un aviso más: al abrir y con cada aviso nuevo se mira si
+        // alguno se revisó y no se aprobó, para decirlo donde se ve (`EstiloRevisado.tsx`).
+        if (!mirados || sinLeer > sabidos) pedirRevisados()
+        mirados = true
         if (sinLeer > sabidos) {
           const { avisos } = await api<{ avisos: AvisoComunidad[] }>('/api/comunidad/avisos')
           avisarAnuncio(avisos, abrirPublicacion)
@@ -498,17 +529,18 @@ export function App() {
    */
   function pick(id: string, range: boolean) {
     const next = new Set(selected)
+    const visibles = (items: typeof lista) =>
+      items.flatMap((x) => {
+        if (!Array.isArray(x)) return [x]
+        const lote = delLote(x)
+        return lote.abierto ? lote.videos : []
+      })
     const order = (
       q
         ? encontrados
         : [
-            ...secciones.flatMap((sec) =>
-              sec.items.flatMap((x) => {
-                if (!Array.isArray(x)) return [x]
-                const lote = delLote(x)
-                return lote.abierto ? lote.videos : []
-              })
-            ),
+            ...proyectos.flatMap((p) => (abiertoProyecto(p) ? visibles(p.items) : [])),
+            ...secciones.flatMap((sec) => visibles(sec.items)),
             ...(showArchived ? archived : [])
           ]
     ).map((s) => s.id)
@@ -524,7 +556,7 @@ export function App() {
   const alFila = useRef<AccionesFila>(null as never)
   alFila.current = {
     clic(s, e) {
-      if (!selected && !e.ctrlKey && !e.metaKey) return go({ kind: 'session', id: s.id })
+      if (!selected && !e.ctrlKey && !e.metaKey) return go(s.modelo3d ? { kind: 'modelos3d', modeloId: s.modelo3d.editando ?? s.modelo3d.resultado } : { kind: 'session', id: s.id })
       if (!selected) setPickY(e.clientY)
       pick(s.id, e.shiftKey)
     },
@@ -557,6 +589,12 @@ export function App() {
       acciones={accionesFila}
     />
   )
+  /** Un hilo suelto o un lote, en la lista por fechas o en su carpeta. */
+  const item = (x: SessionMeta | SessionMeta[]) => {
+    if (!Array.isArray(x)) return row(x)
+    const { id, videos, abierto } = delLote(x)
+    return <LoteFila key={id} videos={videos} card={cardOf(videos[0].cardId)} abierto={abierto} onToggle={() => setAbiertos({ ...abiertos, [id]: !abierto })} fila={row} vista={vistaDeLote(videos, avances)} />
+  }
   const lastCard = () => cardOf(localStorage.getItem('card') ?? '') ?? cards[0]
   const cardSolicitada = view.kind === 'new' ? view.cardId : view.kind === 'draft' ? drafts[view.id]?.cardId : undefined
   const creador = cardOf(NUEVO_ESTILO)
@@ -647,6 +685,7 @@ export function App() {
             </span>
           )}
         </button>
+        <RevisadosEnMenu /> {/* un estilo tuyo que se revisó y no se aprobó */}
         {/* Administrador: solo en la computadora del creador (la que tiene su llave de publicar.txt). */}
         {esCreador && (
           // Con el ratón entra al apretar (ya está armado y oculto), como un menú del sistema; con el dedo o el teclado,
@@ -718,15 +757,28 @@ export function App() {
               </button>
             </div>
           ))}
+          {proyectos.length > 0 && <div className="barra-seccion">Proyectos</div>}
+          {proyectos.map((p) => {
+            const abierto = abiertoProyecto(p)
+            return (
+              <ProyectoFila
+                key={`proyecto-${p.nombre}`}
+                nombre={p.nombre}
+                hilos={p.hilos}
+                abierto={abierto}
+                plegada={plegada}
+                onToggle={() => setProyectosAbiertos({ ...proyectosAbiertos, [p.nombre]: !abierto })}
+                onNuevo={() => (newChat(), setProyectoNuevo(p.nombre))}
+              >
+                {p.items.map(item)}
+              </ProyectoFila>
+            )
+          })}
           {secciones.flatMap((sec) => [
             <div key={`seccion-${sec.nombre}`} className="barra-seccion">
               {sec.nombre}
             </div>,
-            ...sec.items.map((x) => {
-              if (!Array.isArray(x)) return row(x)
-              const { id, videos, abierto } = delLote(x)
-              return <LoteFila key={id} videos={videos} card={cardOf(videos[0].cardId)} abierto={abierto} onToggle={() => setAbiertos({ ...abiertos, [id]: !abierto })} fila={row} vista={vistaDeLote(videos, avances)} />
-            }),
+            ...sec.items.map(item),
           ])}
           {/* Los archivados, al final y plegados: casi siempre se llega a ellos buscando. */}
           {archived.length > 0 && (
@@ -746,6 +798,7 @@ export function App() {
         {selected && (
           <SelectBar
             picked={sessions.filter((s) => selected.has(s.id))}
+            proyectos={nombresDeProyectos(sessions)}
             y={pickY}
             app={app}
             onClose={() => setSelected(null)}
@@ -756,6 +809,7 @@ export function App() {
           <SessionMenu
             {...menu}
             app={app}
+            proyectos={nombresDeProyectos(sessions)}
             onClose={() => setMenu(null)}
             onSelect={() => {
               if (!selected) setPickY(menu.y)
@@ -802,10 +856,10 @@ export function App() {
         )}
         {view.kind === 'imagenes' && <EstudioImagenes models={models} imagenId={view.imagenId} abrir={(imagenId) => go({ kind: 'imagenes', imagenId })} />}
         {view.kind === 'estilos' && <CatalogoEstilos cards={cards} puedeCrear={!!creador} abrir={abrirChatDeEstilo} />}
-        {view.kind === 'modelos3d' && <Modelos3D />} {/* modelos 3D */}
+        {view.kind === 'modelos3d' && <Modelos3D modelosIA={models} modeloId={view.modeloId} chats={chats3D} />} {/* modelos 3D */}
         </Suspense>
         {view.kind === 'youtube' && <RevisionYoutube key={`${view.cardId ?? ''}:${view.ruta ?? ''}`} cardId={view.cardId} ruta={view.ruta} cerrar={() => { location.hash = view.volver }} />}
-        {view.kind === 'comunidad' && <Comunidad />}
+        {view.kind === 'comunidad' && (view.perfil ? <MiPerfil /> : <Comunidad />)}
         {esCreador && view.kind === 'admin' && (
           <Admin activa pestana={view.pestana} onPestana={irAPestanaAdmin} />
         )}
@@ -820,6 +874,14 @@ export function App() {
         {newCard && draftId && (
           <div className="avisos-nuevo">
             <AvisoEquipo /> {/* tu equipo */}
+            {proyectoNuevo && view.kind === 'new' && (
+              <div className="proyecto-aviso small">
+                <Icono de="carpeta" /> Este chat nace en el proyecto «{proyectoNuevo}».
+                <button className="ghost small" title="Que vaya a la lista por fechas" onClick={() => setProyectoNuevo(null)}>
+                  Quitar
+                </button>
+              </div>
+            )}
           </div>
         )}
         {newCard && draftId && (
@@ -845,8 +907,10 @@ export function App() {
               setDrafts((all) => (all[draftId] ? { ...all, [draftId]: { ...all[draftId], cardId: c.id } } : all))
               if (view.kind === 'new') go({ kind: 'new', cardId: c.id })
             }}
-            onCreated={(id) => {
+            onCreated={(id, todos) => {
               setDrafts(({ [draftId]: _, ...rest }) => rest)
+              // Nació desde el + de una carpeta: va a ella, también los videos de un lote.
+              if (proyectoNuevo) void aProyecto(todos ?? [id], proyectoNuevo).catch(() => {})
               go({ kind: 'session', id })
             }}
           />
@@ -864,7 +928,8 @@ export function App() {
       {!plegada && <div className="barra-velo" aria-hidden onClick={() => plegar(true)} />}
       <Novedades />
       <GanasteRifa />
-      {avisosEstilos && <EstiloCambio cards={cards} activa={newCard?.id} onDesactivar={() => setAvisosEstilos(false)} />}
+      <AvisoDeRevision />
+      {avisosEstilos && <EstiloCambio cards={cards} activa={newCard?.id} pausado={view.kind === 'modelos3d' || (view.kind === 'session' && !!sessions.find((s) => s.id === view.id)?.modelo3d)} onDesactivar={() => setAvisosEstilos(false)} />}
     </div>
   )
 }
@@ -950,12 +1015,15 @@ function NewSession(props: {
   onDraft(draft: Draft): void
   onNuevoEstilo(): void
   onPick(c: Card): void
-  onCreated(id: string): void
+  /** `todos`: los videos de un lote, que nacen varios a la vez. */
+  onCreated(id: string, todos?: string[]): void
 }) {
   const { card, models } = props
   // El nombre y la descripción del estilo elegido entran al cambiarlo, en los temas con movimiento.
   const cabecera = useRef<HTMLDivElement>(null)
   useEntradaEstilo(cabecera, card.id)
+  // Si la revisión de la comunidad leyó este estilo y no lo aprobó: su ficha dice qué le falta (`EstiloRevisado.tsx`).
+  const revisado = useRevisado(card.tuya ? card.id : undefined)
   // El modelo: «Optimizado» usa lo medido para esta card (el hilo y cada subagente) o, sin medir, lo último que elegiste
   // a mano; «Avanzado», lo que elegiste para ella.
   const [avanzados, setAvanzados] = useStored<Record<string, Avanzado>>('modelos', {})
@@ -1104,16 +1172,19 @@ function NewSession(props: {
               />
             )}
             {conFormato && (
-              <Segmento
-                dispositivo
-                label="Formato"
-                valor={formato}
-                opciones={[
-                  { id: 'vertical', texto: 'Vertical', title: formatoEscrito ? 'Lo trae la idea' : '1080x1920, para TikTok', disabled: !!formatoEscrito },
-                  { id: 'horizontal', texto: 'Horizontal', title: formatoEscrito ? 'Lo trae la idea' : '1920x1080, para YouTube', disabled: !!formatoEscrito }
-                ]}
-                onCambio={(f) => setFormatos({ ...formatos, [card.id]: f })}
-              />
+              <div className="formato-con-ayuda">
+                <Segmento
+                  dispositivo
+                  label="Formato"
+                  valor={formato}
+                  opciones={[
+                    { id: 'vertical', texto: 'Vertical', title: formatoEscrito ? 'Lo trae la idea' : '1080x1920, para TikTok', disabled: !!formatoEscrito },
+                    { id: 'horizontal', texto: 'Horizontal', title: formatoEscrito ? 'Lo trae la idea' : '1920x1080, para YouTube', disabled: !!formatoEscrito }
+                  ]}
+                  onCambio={(f) => setFormatos({ ...formatos, [card.id]: f })}
+                />
+                <AyudaCrearVideo clips={!!card.clips} />
+              </div>
             )}
             {conFormato && (
               <SelectorVoz
@@ -1165,7 +1236,7 @@ function NewSession(props: {
           text = [text, ...pide].filter(Boolean).join('\n\n')
           if (porEnlace) {
             const metas = await api<SessionMeta[]>('/api/lotes', { cardId: card.id, text, enlaces, images, ...choice })
-            return props.onCreated(metas[0].id)
+            return props.onCreated(metas[0].id, metas.map((m) => m.id))
           }
           const meta = await api<SessionMeta>('/api/sessions', { cardId: card.id, text, images, ...choice })
           props.onCreated(meta.id)
@@ -1174,7 +1245,7 @@ function NewSession(props: {
   )
 
   return (
-    <div className={`new-session fondo-ramas${enEstilo && card.etapas ? ' viendo-estilo' : ''}`} {...soltar.props}>
+    <div className={`new-session fondo-ramas${enEstilo && card.etapas ? ' viendo-estilo' : ''}${revisado ? ' con-revision' : ''}`} {...soltar.props}>
       <CampoAscii variante="ramas" />
       {soltar.aviso}
       {/* Arriba las skills (o, con un estilo elegido, sus videos), que hacen scroll solas; abajo la skill elegida y el
@@ -1245,6 +1316,8 @@ function NewSession(props: {
             </button>
           )}
           </div>
+          {/* Lo primero de su ficha, bajo su nombre: la lista exacta de lo que pidió la revisión. */}
+          {revisado && <LoQueLeFalta card={card} r={revisado} onCompartir={() => setCompartiendo(card)} />}
           <p>{card.description}</p>
           {!enEstilo && !!videos?.length && <button className="estilo-ver-videos" onClick={() => setEnEstilo(true)}>
             <Icono de="video" /> Ver videos de este estilo ({videos.length})
@@ -1532,7 +1605,8 @@ const SessionView = memo(function SessionView({ id, session, card, models }: { i
         <MarcaAgente de={proveedorDe(session.model)} />
       </button>
       {extra}
-      {!deImagen && <BotonNavegador hilo={session.id} trabajando={trabaja} />}
+      {session.modelo3d && <a className="boton small" href={rutaEditor3D(session.modelo3d.editando ?? session.modelo3d.resultado)}>Editor 3D</a>}
+      {!deImagen && !session.modelo3d && card?.id !== MODELO3D_CARD.id && <BotonNavegador hilo={session.id} trabajando={trabaja} />}
     </header>
   )
   const chat = () => (
@@ -1560,7 +1634,7 @@ const SessionView = memo(function SessionView({ id, session, card, models }: { i
             <div className="queued">
               <span className="muted small">{session.lote?.pausa ? 'Lote en pausa' : 'En espera'}</span>
               <span className="queued-text" title={session.lote?.pausa}>
-                {session.lote?.pausa ?? `Video ${session.lote?.n} de ${session.lote?.de}: empieza solo cuando haya sitio en la máquina.`}
+                {session.lote?.pausa ?? (session.lote ? `Video ${session.lote.n} de ${session.lote.de}: empieza solo cuando haya sitio en la máquina.` : 'En la cola: empieza solo cuando acabe uno de los videos que trabajan.')}
               </span>
               {session.lote?.pausa && (
                 <Pedir ruta={`/api/lotes/${session.lote.id}/seguir`} title="Los que esperan vuelven a arrancar cuando haya sitio">
@@ -1625,9 +1699,11 @@ const SIN_TAREAS: string[] = []
  * El clic derecho sobre un hilo. «Copiar referencia» copia la ruta de su historial: pegada en otro hilo, el agente la
  * lee y tiene el contexto, trabaje donde trabaje. «Renombrar» lo renombra en su fila, como el doble clic.
  */
-function SessionMenu({ session, x, y, app, onClose, onSelect, onDeleted, onRename }: { session: SessionMeta; x: number; y: number; app: string; onClose(): void; onSelect(): void; onDeleted(id: string): void; onRename(): void }) {
+function SessionMenu({ session, x, y, app, proyectos, onClose, onSelect, onDeleted, onRename }: { session: SessionMeta; x: number; y: number; app: string; proyectos: string[]; onClose(): void; onSelect(): void; onDeleted(id: string): void; onRename(): void }) {
   const [error, setError] = useState('')
   const [borrar, setBorrar] = useState(false)
+  // «Mover a un proyecto»: el menú cambia a la lista de carpetas.
+  const [aCarpeta, setACarpeta] = useState(false)
   const busy = session.running || !!session.background?.length
 
   useEffect(() => {
@@ -1653,23 +1729,16 @@ function SessionMenu({ session, x, y, app, onClose, onSelect, onDeleted, onRenam
   // Eliminar pregunta con el mismo modal que eliminar varios; el menú se va mientras tanto.
   if (borrar)
     return (
-      <Confirm
-        title={`¿Eliminar «${session.title}»?`}
-        action="Eliminar"
-        danger
-        onClose={onClose}
-        onConfirm={async () => {
-          await api(`/api/sessions/${session.id}/delete`, {})
-          onDeleted(session.id)
-        }}
-      >
-        Se borra su historial y no se puede deshacer.
-      </Confirm>
+      <BorrarChats hilos={[session]} ocupados={0} onClose={onClose} onDeleted={() => onDeleted(session.id)} />
     )
 
   return (
     <div className="menu-backdrop" onClick={onClose} onContextMenu={(e) => (e.preventDefault(), onClose())}>
-      <div className="menu" style={{ left: Math.min(x, innerWidth - 230), top: Math.min(y, innerHeight - 180) }} onClick={(e) => e.stopPropagation()}>
+      <div className="menu" style={{ left: Math.min(x, innerWidth - 230), top: Math.max(8, Math.min(y, innerHeight - (aCarpeta ? 110 + 34 * proyectos.length : 220))) }} onClick={(e) => e.stopPropagation()}>
+        {aCarpeta ? (
+          <ElegirProyecto proyectos={proyectos} actual={session.proyecto} onElegir={(p) => run(() => aProyecto([session.id], p))} />
+        ) : (
+          <>
         <button
           title="Para dárselo como contexto a otro hilo"
           onClick={() => run(() => navigator.clipboard.writeText(threadRef(session.title, session.id, app)))}
@@ -1679,6 +1748,9 @@ function SessionMenu({ session, x, y, app, onClose, onSelect, onDeleted, onRenam
         <button title="También con doble clic en el hilo" onClick={() => run(async () => onRename())}>
           Renombrar
         </button>
+        <button title="Lo junta en una carpeta de la barra lateral" onClick={() => setACarpeta(true)}>
+          {session.proyecto ? 'Mover a otro proyecto' : 'Mover a un proyecto'}
+        </button>
         <button title="Para archivar o eliminar varios a la vez (también con Ctrl+clic)" onClick={() => run(async () => onSelect())}>
           Seleccionar
         </button>
@@ -1686,6 +1758,8 @@ function SessionMenu({ session, x, y, app, onClose, onSelect, onDeleted, onRenam
         <button className="danger" disabled={busy} title={busy ? 'El agente sigue trabajando en este hilo' : undefined} onClick={() => setBorrar(true)}>
           Eliminar
         </button>
+          </>
+        )}
         {error && <div className="bad small menu-error">{error}</div>}
       </div>
     </div>
@@ -1696,8 +1770,11 @@ function SessionMenu({ session, x, y, app, onClose, onSelect, onDeleted, onRenam
  * La barra de los hilos seleccionados: copiar sus referencias, archivarlos o eliminarlos de una vez. Archivar los desarchiva si ya lo estaban
  * todos. Los que siguen trabajando no se eliminan.
  */
-function SelectBar({ picked, y, app, onClose, onDeleted }: { picked: SessionMeta[]; y: number; app: string; onClose(): void; onDeleted(ids: string[]): void }) {
+function SelectBar({ picked, y, app, proyectos, onClose, onDeleted }: { picked: SessionMeta[]; y: number; app: string; proyectos: string[]; onClose(): void; onDeleted(ids: string[]): void }) {
   const [asking, setAsking] = useState(false)
+  const [aCarpeta, setACarpeta] = useState(false)
+  // Si todos van en la misma carpeta, se ofrece sacarlos de ella.
+  const mismo = new Set(picked.map((s) => s.proyecto)).size === 1 ? picked[0]?.proyecto : undefined
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
   const allArchived = picked.length > 0 && picked.every((s) => s.archived)
@@ -1706,10 +1783,20 @@ function SelectBar({ picked, y, app, onClose, onDeleted }: { picked: SessionMeta
 
   useEffect(() => {
     if (asking) return // el Escape es del modal
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    // Con la lista de carpetas abierta, Escape solo la cierra.
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && (aCarpeta ? setACarpeta(false) : onClose())
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [asking, onClose])
+  }, [asking, aCarpeta, onClose])
+
+  async function aCarpetaDe(proyecto: string) {
+    try {
+      await aProyecto(picked.map((s) => s.id), proyecto)
+      onClose()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
 
   async function archive() {
     try {
@@ -1745,6 +1832,9 @@ function SelectBar({ picked, y, app, onClose, onDeleted }: { picked: SessionMeta
         <button disabled={!picked.length} onClick={archive}>
           {allArchived ? 'Desarchivar' : 'Archivar'}
         </button>
+        <button disabled={!picked.length} aria-expanded={aCarpeta} title="Los junta en una carpeta de la barra lateral" onClick={() => setACarpeta(!aCarpeta)}>
+          A un proyecto
+        </button>
         <button className="danger" disabled={!free.length} onClick={() => setAsking(true)}>
           Eliminar
         </button>
@@ -1752,22 +1842,81 @@ function SelectBar({ picked, y, app, onClose, onDeleted }: { picked: SessionMeta
           ✕
         </button>
       </div>
+      {aCarpeta && (
+        <div className="menu select-proyecto">
+          <ElegirProyecto proyectos={proyectos} actual={mismo} onElegir={aCarpetaDe} />
+        </div>
+      )}
       {asking && (
-        <Confirm
-          title={free.length === 1 ? `¿Eliminar «${free[0].title}»?` : `¿Eliminar ${free.length} hilos?`}
-          action="Eliminar"
-          danger
+        <BorrarChats
+          hilos={free}
+          ocupados={busy}
           onClose={() => setAsking(false)}
-          onConfirm={async () => {
-            await Promise.all(free.map((s) => api(`/api/sessions/${s.id}/delete`, {})))
-            onDeleted(free.map((s) => s.id))
+          onDeleted={(ids) => {
+            onDeleted(ids)
             onClose()
           }}
-        >
-          Se borra su historial y no se puede deshacer.{busy > 0 && ` ${busy === 1 ? 'Uno sigue trabajando y se queda' : `${busy} siguen trabajando y se quedan`}.`}
-        </Confirm>
+        />
       )}
     </div>
+  )
+}
+
+/**
+ * Eliminar uno o varios hilos, desde su menú o desde la selección de la barra lateral. Si alguno tiene archivos propios (la
+ * carpeta de su video, sus imágenes), un segundo botón los borra también (`server/borrar-hilo.ts`); las carpetas que
+ * comparte con otro hilo se quedan.
+ */
+function BorrarChats({ hilos, ocupados, onClose, onDeleted }: { hilos: SessionMeta[]; ocupados: number; onClose(): void; onDeleted(ids: string[]): void }) {
+  // Solo se pregunta por los que pueden tener archivos: los de un video o de Imágenes.
+  const clave = hilos.map((h) => (h.imagenEstudio || h.carpeta || h.lote || h.carpetasGeneradas?.length ? h.id : '')).join(',')
+  const [plan, setPlan] = useState<{ clave: string; tipos: ('video' | 'imagen' | null)[]; error?: string }>()
+  useEffect(() => {
+    let vigente = true
+    if (clave)
+      Promise.all(clave.split(',').map((id) => (id ? api<{ tipo: 'video' | 'imagen' | null }>(`/api/sessions/${id}/borrado`) : { tipo: null }))).then(
+        (r) => vigente && setPlan({ clave, tipos: r.map((x) => x.tipo) }),
+        (e: Error) => vigente && setPlan({ clave, tipos: [], error: e.message }),
+      )
+    return () => {
+      vigente = false
+    }
+  }, [clave])
+  const actual = plan?.clave === clave ? plan : undefined
+  const videos = !!actual?.tipos.includes('video')
+  const imagenes = !!actual?.tipos.includes('imagen')
+  const archivos = videos && imagenes ? 'sus videos e imágenes' : videos ? 'sus videos' : 'sus imágenes'
+  const varios = hilos.length > 1
+
+  async function borrar(conArchivos: boolean) {
+    const ids: string[] = []
+    const errores: string[] = []
+    for (const [i, h] of hilos.entries()) {
+      try {
+        const { aviso } = await api<{ aviso?: string }>(`/api/sessions/${h.id}/${conArchivos && actual?.tipos[i] ? 'borrado' : 'delete'}`, {})
+        ids.push(h.id)
+        if (aviso) errores.push(aviso)
+      } catch (e) {
+        errores.push(e instanceof Error ? e.message : String(e))
+      }
+    }
+    if (ids.length) onDeleted(ids)
+    if (errores.length) throw new Error([...new Set(errores)].join(' '))
+  }
+
+  return (
+    <Confirm
+      title={varios ? `¿Eliminar ${hilos.length} hilos?` : `¿Eliminar «${hilos[0]?.title}»?`}
+      action={videos || imagenes ? (varios ? 'Eliminar solo los hilos' : 'Eliminar solo el hilo') : 'Eliminar'}
+      danger
+      onClose={onClose}
+      onConfirm={() => borrar(false)}
+      otraAccion={videos || imagenes ? { etiqueta: `Eliminar también ${archivos}`, ejecutar: () => borrar(true) } : undefined}
+    >
+      Se borra su historial y no se puede deshacer.{ocupados > 0 && ` ${ocupados === 1 ? 'Uno sigue trabajando y se queda' : `${ocupados} siguen trabajando y se quedan`}.`}
+      {actual?.error && <p className="bad">{actual.error}</p>}
+      {(videos || imagenes) && <p>Con «Eliminar también», se borran {archivos} y sus archivos de trabajo. Lo que comparte con otro hilo se queda.</p>}
+    </Confirm>
   )
 }
 

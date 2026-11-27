@@ -3,7 +3,7 @@ import { type CuentaClaude as Cuenta, type Opciones as Datos, type EstadoAgente,
 import { api, leerCuenta } from './api'
 import { Arranque } from './Arranque'
 import { ponerTema, TEMAS, type Tema, useTema } from './temas'
-import { NOMBRE_AGENTE, PROVEEDORES, type Proveedor, proveedorDe } from '../../shared/providers'
+import { LLAVE_OLLAMA, NOMBRE_AGENTE, PROVEEDORES, type Proveedor, proveedorDe } from '../../shared/providers'
 import { ActividadAgente } from './ActividadAgente'
 import { AvisoAgentes } from './Actualizar'
 import { CampoAscii } from './CampoAscii'
@@ -15,6 +15,7 @@ import { EspacioDisco } from './Espacio' // espacio en disco
 import { discoLleno } from './items'
 import { TuEquipo } from './Equipo' // tu equipo
 import { TuCelular } from './Celular' // tu celular
+import { RevisadosEnNotificaciones, useCuantosRevisados } from './EstiloRevisado'
 import { Icono, type NombreIcono } from './Iconos'
 import { SuscripcionOpciones, VersionYApoyo } from './Licencia' // apoyo
 import { RespaldoOpciones } from './Respaldo' // tu Sloth en otra computadora
@@ -199,7 +200,7 @@ type Apartado = readonly [id: string, titulo: string, icono: NombreIcono]
 
 const CREACION = [
   ['google', 'Google AI Studio', 'microfono'], ['sloth', 'Voces de Sloth', 'sonido'], ['externos', 'Proveedores externos', 'globo'],
-  ['flow', 'Google Flow', 'imagen'], ['privacidad', 'Privacidad de Flow', 'escudo'], ['meta', 'Meta Muse', 'imagen']
+  ['flow', 'Google Flow y Vids', 'imagen'], ['privacidad', 'Privacidad de Flow', 'escudo'], ['meta', 'Meta Muse', 'imagen']
 ] as const satisfies readonly Apartado[]
 
 const EQUIPO = [
@@ -227,7 +228,7 @@ function OpcionesCreacion({ apartado }: { apartado?: string }) {
       {activa === 'google' && <p>Conecta tu cuenta de Google para generar narraciones. También puedes usarla en Google Flow.</p>}
       {activa === 'sloth' && <p>Gestiona tu clave, tus créditos y las voces que aparecen en el compositor.</p>}
       {activa === 'externos' && <p>Conecta un proveedor con su llave de API para añadir sus voces al selector.</p>}
-      {activa === 'flow' && <p>Gestiona las cuentas y los créditos para generar imágenes con Nano Banana y clips con Veo.</p>}
+      {activa === 'flow' && <p>Gestiona las cuentas y los créditos para generar imágenes con Nano Banana y clips con Veo. Google Vids hace clips con estas mismas cuentas, con su propio cupo y sin gastar créditos.</p>}
       {activa === 'privacidad' && <p>Decide si Flow puede usar tus generaciones para mejorar sus productos y si puedes enviar imágenes de referencia.</p>}
       {activa === 'meta' && <p>Agrega tus cuentas de Meta para generar imágenes y videos con Muse; Sloth reparte los pedidos entre ellas.</p>}
     </header>
@@ -843,8 +844,9 @@ type OtroAgente = (typeof OTROS_AGENTES)[number]
  * Cómo se conecta cada uno y qué hay que saber antes, a la vista. `ventana`: el agente abre su propia ventana para
  * iniciar sesión; `navegador`: da un enlace que se autoriza en el navegador; `llave`: se pega una llave de API.
  * `direccion`: con la llave se puede escribir dónde está (FreeLLMAPI en otra computadora); sin ella, se busca en esta.
+ * `sinLlave` (Ollama): no tiene llave que pegar; solo se busca, o se escribe dónde está.
  */
-const OTROS: Record<OtroAgente, { titulo: string; logo: string; como: 'ventana' | 'navegador' | 'llave'; texto: ReactNode; ayuda?: ReactNode; uso?: string; abreSolo?: string; beta?: boolean; direccion?: string }> = {
+const OTROS: Record<OtroAgente, { titulo: string; logo: string; como: 'ventana' | 'navegador' | 'llave'; texto: ReactNode; ayuda?: ReactNode; uso?: string; abreSolo?: string; beta?: boolean; direccion?: string; sinLlave?: boolean }> = {
   deepseek: {
     titulo: 'DeepSeek · con tu llave de API',
     logo: 'deepseek',
@@ -896,19 +898,25 @@ const OTROS: Record<OtroAgente, { titulo: string; logo: string; como: 'ventana' 
     )
   },
   ollama: {
-    titulo: 'Ollama · local en tu computadora',
+    titulo: 'Ollama · modelos en tu computadora',
     logo: 'ollama',
     como: 'llave',
+    sinLlave: true,
     beta: true,
-    direccion: 'Dirección, solo si no es http://127.0.0.1:11434',
-    texto: 'Trabaja en el mismo Claude Code de Sloth, con los modelos locales de Ollama en tu computadora: Llama, Mistral, Qwen, DeepSeek y más. Totalmente privado, sin costo de API y sin enviar tus datos a la nube.',
+    direccion: 'Dirección, solo si está en otra computadora',
+    texto: 'Trabaja en el mismo Claude Code de Sloth, con los modelos que tengas en Ollama: los que corren en tu computadora, sin cuenta ni internet, y los de su nube, con tu cuenta de Ollama. Tiene que estar abierto mientras Sloth trabaja.',
     ayuda: (
       <>
         Instala{' '}
-        <a href="https://ollama.com" target="_blank" rel="noreferrer">
+        <a href="https://ollama.com/download" target="_blank" rel="noreferrer">
           Ollama
+        </a>{' '}
+        y baja un modelo que use herramientas (los hay en{' '}
+        <a href="https://ollama.com/search?c=tools" target="_blank" rel="noreferrer">
+          ollama.com
         </a>
-        , descarga los modelos que quieras (por ejemplo <code>ollama run llama3.2</code>) y ábrelo. Sloth se conecta a <code>http://127.0.0.1:11434</code> automáticamente sin necesidad de una llave de pago.
+        ). En sus ajustes, sube el contexto («Context length») a 64k o más: con menos, un hilo de Sloth no le cabe. Un video pide un modelo capaz; los más chicos se
+        pierden con las herramientas. Sloth lo busca en esta computadora.
       </>
     )
   },
@@ -1044,13 +1052,13 @@ export function CuentaAgente({ p, aviso = false, onFalta }: { p: OtroAgente; avi
               disabled={c.ocupado}
               groups={[
                 {
-                  label: o.como === 'llave' ? 'Llave' : 'Cuenta',
+                  label: o.sinLlave ? 'Conexión' : o.como === 'llave' ? 'Llave' : 'Cuenta',
                   options: [
                     ...(cuenta.uso || o.uso ? [{ value: 'uso', label: o.como === 'llave' ? 'Ver tu saldo ↗' : 'Ver tu uso ↗' }] : []),
-                    { value: 'cambiar', label: o.como === 'llave' ? 'Cambiar de llave' : activa ? 'Conectar otra cuenta' : 'Volver a autorizar' },
+                    { value: 'cambiar', label: o.sinLlave ? 'Buscarlo otra vez o cambiar de dirección' : o.como === 'llave' ? 'Cambiar de llave' : activa ? 'Conectar otra cuenta' : 'Volver a autorizar' },
                     activa && otras.length
                       ? { value: `quitar:${activa.id}`, label: 'Quitar esta cuenta' }
-                      : { value: 'quitar', label: o.como === 'llave' ? 'Quitar la llave' : 'Cerrar sesión' },
+                      : { value: 'quitar', label: o.sinLlave ? 'Desconectar' : o.como === 'llave' ? 'Quitar la llave' : 'Cerrar sesión' },
                   ],
                 },
                 ...(otras.length ? [{ label: 'Cambiar a', options: otras.map((x) => ({ value: `usar:${x.id}`, label: x.quien })) }] : []),
@@ -1076,7 +1084,7 @@ export function CuentaAgente({ p, aviso = false, onFalta }: { p: OtroAgente; avi
           !cuenta.conectada &&
           !pegando && (
             <button className="primary" disabled={c.ocupado} onClick={conectar}>
-              {c.ocupado ? 'Conectando…' : o.como === 'llave' ? 'Añadir llave' : `Conectar con ${o.titulo.split(' ·')[0]}`}
+              {c.ocupado ? 'Conectando…' : o.como === 'llave' && !o.sinLlave ? 'Añadir llave' : `Conectar con ${o.titulo.split(' ·')[0]}`}
             </button>
           )
         )}
@@ -1100,17 +1108,21 @@ export function CuentaAgente({ p, aviso = false, onFalta }: { p: OtroAgente; avi
       {p === 'antigravity' && cuenta?.conectada && !aviso && !espera && <div className="fila-extra"><button type="button" className="boton" onClick={conectar} disabled={c.ocupado}>Agregar cuenta</button></div>}
       {o.beta && <p className="fila-extra muted small">Está en beta: puedes probarlo, pero puede tener errores. Si te topas con uno, repórtalo en la Comunidad, en Ayuda.</p>}
       {pegando && (
-        <form className="fila-extra" onSubmit={(e) => (e.preventDefault(), llave.trim() && void guardarLlave(llave.trim()))}>
+        <form className="fila-extra" onSubmit={(e) => (e.preventDefault(), o.sinLlave ? void guardarLlave(LLAVE_OLLAMA) : llave.trim() && void guardarLlave(llave.trim()))}>
           <div className="opcion-fila">
-            <input type="password" autoFocus placeholder="Pega tu llave de API" value={llave} onChange={(e) => setLlave(e.target.value)} autoComplete="off" />
-            <button className="primary" disabled={c.ocupado || !llave.trim()}>
-              {c.ocupado ? 'Probando…' : 'Guardar'}
+            {o.sinLlave ? (
+              <input type="text" autoFocus placeholder={o.direccion} value={direccion} onChange={(e) => setDireccion(e.target.value)} autoComplete="off" spellCheck={false} />
+            ) : (
+              <input type="password" autoFocus placeholder="Pega tu llave de API" value={llave} onChange={(e) => setLlave(e.target.value)} autoComplete="off" />
+            )}
+            <button className="primary" disabled={c.ocupado || (!o.sinLlave && !llave.trim())}>
+              {o.sinLlave ? (c.ocupado ? 'Buscando…' : 'Conectar') : c.ocupado ? 'Probando…' : 'Guardar'}
             </button>
             <button type="button" className="ghost" onClick={() => (setPegando(false), setLlave(''), setDireccion(''))}>
               Cancelar
             </button>
           </div>
-          {o.direccion && (
+          {o.direccion && !o.sinLlave && (
             <div className="opcion-fila">
               <input type="text" placeholder={o.direccion} value={direccion} onChange={(e) => setDireccion(e.target.value)} autoComplete="off" spellCheck={false} />
             </div>
@@ -1359,6 +1371,8 @@ export function Notificaciones({ skill }: { skill?: string }) {
   const hayDescargas = pendientes.some((r) => !r.listo && r.instalable && !r.estado)
   const bandeja = useRef<HTMLDivElement>(null)
   const [aviso, setAviso] = useState(false)
+  // Los estilos tuyos que la revisión no aprobó también son una notificación (`EstiloRevisado.tsx`).
+  const revisados = useCuantosRevisados()
 
   useEffect(() => {
     if (!hayDescargas || sessionStorage.getItem('aviso-requisitos')) return
@@ -1378,17 +1392,18 @@ export function Notificaciones({ skill }: { skill?: string }) {
   }
 
   return <>
-    <button className="notificaciones-boton" title="Notificaciones" aria-label={pendientes.length ? 'Notificaciones pendientes' : 'Notificaciones'}
+    <button className="notificaciones-boton" title="Notificaciones" aria-label={pendientes.length || revisados ? 'Notificaciones pendientes' : 'Notificaciones'}
       popoverTarget="notificaciones" onClick={abrir}>
       <Icono de="campana" />
-      {pendientes.length > 0 && <span aria-hidden="true" />}
+      {(pendientes.length > 0 || revisados > 0) && <span aria-hidden="true" />}
     </button>
     <div className="notificaciones-bandeja" id="notificaciones" popover="auto" ref={bandeja} role="region" aria-label="Notificaciones">
       <header>
         <strong>Notificaciones</strong>
         <button title="Cerrar notificaciones" aria-label="Cerrar notificaciones" popoverTarget="notificaciones" popoverTargetAction="hide"><Icono de="cerrar" /></button>
       </header>
-      {pendientes.length > 0 || error ? <RequisitosPendientes req={req} /> : <div className="notificaciones-vacias superficie-ascii">
+      <RevisadosEnNotificaciones alIr={() => bandeja.current?.hidePopover()} />
+      {pendientes.length > 0 || error ? <RequisitosPendientes req={req} /> : !revisados && <div className="notificaciones-vacias superficie-ascii">
         {lista && <CampoAscii variante="orbita" />}
         <p>{lista ? 'Estás al día.' : 'Consultando notificaciones…'}</p>
       </div>}

@@ -481,6 +481,8 @@ export interface SessionMeta {
   running: boolean
   /** Fuera de la lista de la barra lateral, sin borrarse. */
   archived?: boolean
+  /** La carpeta de «Proyectos» donde va en la barra lateral, por su nombre. Sin ella, va por fecha. */
+  proyecto?: string
   /** El chat de una imagen del estudio (`server/flow/hilo-imagen.ts`), por su imagen de partida: no se le escribe. */
   imagenEstudio?: string
   /** Las tareas en segundo plano que siguen vivas, por su descripción. */
@@ -494,6 +496,13 @@ export interface SessionMeta {
    * la nombrara no tienen.
    */
   carpeta?: string
+  /**
+   * Las carpetas que Sloth creó para este hilo (la de su video, la de cada «Otra versión»): al eliminarlo con sus
+   * archivos, son las únicas que se borran (`server/borrar-hilo.ts`). Un hilo de antes no las tiene.
+   */
+  carpetasGeneradas?: string[]
+  /** Un chat de «Modelos 3D»: el modelo que entrega y, si edita uno, cuál. Se abre en su editor (`web/src/Modelos3D.tsx`). */
+  modelo3d?: import('./modelos3d.ts').TrabajoModelo3D
   /** Cuántas caídas seguidas se retomaron solas (ver `retomar` en sessions.ts). Vuelve a cero cuando un turno acaba bien. */
   retomas?: number
   /** Si su último turno acabó bien: `false` si falló o se cortó. Falta si aún no acabó ninguno. Lo mira el archivado automático. */
@@ -509,6 +518,8 @@ export interface SessionMeta {
   skill?: string
   /** El primer mensaje de un video del lote que aún no empieza: espera a que haya sitio en la máquina. */
   pendiente?: { text: string; images?: string[] }
+  /** Un video suelto puesto en la cola (el aviso de más de dos a la vez): arranca cuando trabajen menos de dos. */
+  enCola?: boolean
 }
 
 export interface Lote {
@@ -798,6 +809,10 @@ export interface Modelo3D {
   animaciones?: string[]
   /** La prop que lo hace moverse solo todo el video mientras vale más de 0 (o nombre de animación activa). */
   actua?: string
+  /** De dónde sale: un video (lo hizo una skill), lo creó el usuario en «Nuevo modelo», o lo trajo de un archivo .glb. */
+  procedencia?: 'video' | 'creado' | 'importado'
+  /** Si el usuario movió piezas a mano en el visor (`server/modelos3d-ediciones.ts`). */
+  editado?: boolean
 }
 
 /**
@@ -1384,6 +1399,25 @@ export interface ComentarioComunidad {
   reportes?: number
 }
 
+/**
+ * Un estilo tuyo que la revisión de la comunidad ya leyó y no aprobó, con lo que te contestó de la versión que mandaste
+ * (`GET /api/comunidad/estilo/revisados`, `revisadoDe` en `server/comunidad.ts`). Deja de serlo cuando lo vuelves a
+ * compartir o se aprueba. Sloth lo dice en el menú, en un aviso y en su estilo (`web/src/EstiloRevisado.tsx`).
+ */
+export interface EstiloRevisado {
+  /** Su card en esta computadora. Sin ella (se compartió desde otra, o ya la borraste) se abre su publicación. */
+  cardId?: string
+  titulo: string
+  publicacion: string
+  /** El comentario con la respuesta: por él se recuerda que ya viste el aviso. */
+  comentario: string
+  cuando: string
+  /** Lo que tiene que arreglar para aprobarse, cada cosa como la dijo la revisión. */
+  falta: string[]
+  /** Lo que lo mejoraría y no lo frena. */
+  sugerencias: string[]
+}
+
 /** Lo que le pasó a lo tuyo en la comunidad: te comentaron, te respondieron, te dieron me gusta… */
 export interface AvisoComunidad {
   id: string
@@ -1722,6 +1756,8 @@ export interface PuenteSloth {
   actualizar(): Promise<ActualizacionSloth>
   /** La ventana al frente (al pulsar un aviso). */
   traer(): void
+  /** La barra de título y el fondo de la ventana, del color del tema (`web/src/temas.ts`). No está en una ventana de antes. */
+  pintar?(fondo: string, claro: boolean): void
   /** Si Sloth está anclada a la barra de tareas; `null` donde no se puede ofrecer (fuera de la app instalada en Windows). */
   anclada(): Promise<boolean | null>
   /** Pide a Windows anclarla, que pregunta en su ventana. `windows`: Windows no dejó pedirlo. */
@@ -1896,11 +1932,13 @@ export interface CuentaEnFlow {
 
 /**
  * Los créditos que le quedaban a una cuenta en Flow, cuándo se leyeron y, si se renuevan cada día, cuándo (todo en ms).
+ * `delMes`: en una cuenta de pago, cuándo vuelven los de su plan; los 50 de cada día le llegan aparte (`Saldo`).
  * `maximo`: lo más que se le ha leído, para dibujar cuánto le queda (Flow no dice de cuánto).
  */
 export interface SaldoFlow {
   creditos: number
   renueva?: number
+  delMes?: number
   leido: number
   maximo?: number
 }
