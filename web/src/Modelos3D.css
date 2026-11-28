@@ -343,9 +343,11 @@ body .m3d-compositor.composer { --acento-modelo: var(--acento-imagen); margin: 0
 .m3d-editor-cuerpo { align-items: stretch; }
 .m3d-editor-visual { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .m3d-editor-visual .m3d-editor-herramientas {
-  flex: none; min-height: 50px; padding: 7px 4px; border: 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; overflow: visible;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
+  flex: none; min-height: 48px; padding: 6px 4px; border: 0; border-bottom: 1px solid var(--line); overflow: visible;
   container: m3d-editor-barra / inline-size;
 }
+.m3d-editor-operaciones { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; flex: 0 1 auto; }
 .m3d-editor-herramientas { gap: 4px; }
 .m3d-selector-herramientas { min-width: 0; --tinte-editor: var(--acento-modelo); }
 .m3d-selector-crear { --tinte-editor: var(--acento-modelo); }
@@ -419,16 +421,25 @@ body .m3d-compositor.composer { --acento-modelo: var(--acento-imagen); margin: 0
 .m3d-vista-cifras { padding: 0 8px 0 6px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Las barras del visor van en la fila de herramientas: la vista a la derecha de los selectores, y la edición en una fila
    completa debajo. Si la columna es angosta, la vista deja sus nombres (los iconos y los títulos siguen). */
-/* Ocupa lo que sobra de la primera fila (junto a los selectores); baja de línea solo si su contenido ya no cabe. */
-.m3d-editor-visual .m3d-editor-herramientas > .m3d-vista-barra { position: static; max-width: none; flex: 1 1 0; min-width: 0; flex-wrap: nowrap; justify-content: flex-end; }
-.m3d-editor-visual .m3d-editor-herramientas > .m3d-vista-barra .m3d-vista-cifras { white-space: nowrap; }
-.m3d-editor-visual .m3d-editor-herramientas > .m3d-vista-barra .m3d-vista-cifras { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-/* Va siempre después de la vista (primera fila: selectores y vista; segunda: edición, completa). */
-.m3d-editor-visual .m3d-editor-herramientas > .m3d-edicion-barra { position: static; max-width: none; order: 1; flex: 1 1 100%; flex-wrap: wrap; justify-content: space-between; }
-@container m3d-editor-barra (max-width: 620px) {
-  .m3d-editor-visual .m3d-editor-herramientas > .m3d-vista-barra:not(.m3d-edicion-barra) button > span { display: none; }
+/* Ocupa lo que sobra de la primera fila (junto a los selectores); baja de línea si su contenido ya no cabe. */
+.m3d-editor-visual .m3d-editor-herramientas > .m3d-vista-barra:not(.m3d-edicion-barra) {
+  position: static; max-width: none; flex: 0 0 auto; min-width: auto; margin-inline-start: auto;
+  display: inline-flex; align-items: center; gap: 4px; flex-wrap: nowrap; justify-content: flex-start;
 }
-@container m3d-editor-barra (max-width: 480px) {
+.m3d-editor-visual .m3d-editor-herramientas > .m3d-vista-barra .m3d-vista-cifras { white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Va siempre después de la vista (primera fila: selectores y vista; segunda: edición, completa). */
+.m3d-editor-visual .m3d-editor-herramientas > .m3d-edicion-barra {
+  position: static; max-width: none; order: 2; flex: 1 1 100%;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px;
+  margin-top: 4px; padding-top: 4px; border-top: 1px solid color-mix(in srgb, var(--line) 40%, transparent);
+}
+@container m3d-editor-barra (max-width: 900px) {
+  .m3d-editor-visual .m3d-editor-herramientas > .m3d-vista-barra:not(.m3d-edicion-barra) button > span { display: none; }
+  .m3d-selector-herramientas .picker-trigger { padding-inline: 7px; }
+  .m3d-selector-herramientas .picker-trigger > .m3d-etiqueta-herramienta > span { max-width: 105px; overflow: hidden; text-overflow: ellipsis; }
+}
+@container m3d-editor-barra (max-width: 720px) {
+  .m3d-selector-herramientas .picker-trigger > .m3d-etiqueta-herramienta > span { display: none; }
   .m3d-editor-visual .m3d-editor-herramientas > .m3d-vista-barra .m3d-vista-cifras { display: none; }
 }
 /* La barra de edición, en una segunda fila bajo la de vista: mover, girar y escalar la pieza elegida; deshacer y rehacer. */
@@ -452,10 +463,6 @@ body .m3d-compositor.composer { --acento-modelo: var(--acento-imagen); margin: 0
 .m3d-edicion-barra > button:nth-of-type(-n+7):nth-of-type(n+5) svg { color: var(--acento-voz); }
 .m3d-edicion-guardar:disabled { opacity: 0.8; cursor: default; }
 .m3d-edicion-pieza { box-sizing: border-box; width: 150px; min-width: 150px; max-width: 150px; overflow: hidden; padding: 0 6px; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-/* Con la barra angosta, las herramientas quedan en iconos (su nombre sigue en el título y en la lectura de pantalla). */
-@container m3d-editor-barra (max-width: 640px) {
-  .m3d-selector-herramientas .picker-trigger .m3d-etiqueta-herramienta > span { display: none; }
-}
 .m3d-editor-panel {
   gap: 0; overflow: hidden; border-inline-start: 1px solid var(--line); padding: 0 0 0 14px;
 }
@@ -498,13 +505,6 @@ body .m3d-editor-panel .m3d-borrador { flex: none; width: 100%; box-sizing: bord
 .m3d-ayuda-preview { display: grid; place-items: center; width: 76px; height: 48px; border: 1px solid var(--line); border-radius: 7px; background: linear-gradient(145deg, var(--panel-2), var(--bg)); color: var(--muted); }
 .m3d-ayuda-preview svg { width: 24px; height: 24px; }
 .m3d-ayuda-preview-despues { border-color: color-mix(in srgb, var(--acento-imagen) 65%, var(--line)); background: linear-gradient(145deg, color-mix(in srgb, var(--acento-imagen) 30%, var(--panel)), var(--bg)); color: var(--acento-imagen); }
-@container m3d-editor-barra (max-width: 700px) {
-  .m3d-selector-herramientas .picker-trigger { padding-inline: 7px; }
-  .m3d-selector-herramientas .picker-trigger > .m3d-etiqueta-herramienta > span { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
-}
-@container m3d-editor-barra (max-width: 540px) {
-  .m3d-selector-herramientas .picker-trigger > .m3d-etiqueta-herramienta > span { display: none; }
-}
 @media (max-width: 1040px) {
   .m3d-editor-visual .m3d-editor-herramientas { flex-wrap: wrap; overflow: visible; }
   .m3d-editor-visor { min-height: min(55vh, 400px); }
@@ -595,12 +595,12 @@ body .m3d-editor-panel .m3d-borrador { flex: none; width: 100%; box-sizing: bord
 }
 .m3d-editor-panel > .m3d-borrador textarea:focus { outline: 0; }
 .m3d-editor-panel > .m3d-borrador .m3d-borrador-controles {
-  gap: 6px;
-  min-height: 34px;
-  padding-top: 4px;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 6px 8px; min-height: 34px; padding-top: 4px;
 }
-.m3d-borrador-selectores { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
-.m3d-borrador-enviar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+.m3d-borrador-selectores { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; flex: 1 1 auto; }
+.m3d-borrador-selectores .picker { min-width: 0; max-width: 100%; }
+.m3d-borrador-enviar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; flex-shrink: 0; margin-inline-start: auto; }
 .m3d-borrador-selectores .m3d-adjuntar,
 .m3d-borrador-selectores .picker-trigger,
 .m3d-borrador-selectores .afinar-boton {
@@ -614,7 +614,7 @@ body .m3d-editor-panel .m3d-borrador { flex: none; width: 100%; box-sizing: bord
 .m3d-borrador-selectores .afinar-boton { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
 .m3d-borrador-selectores .afinar-boton svg { width: 14px; height: 14px; }
 .m3d-editor-panel .m3d-borrador-selectores .m3d-adjuntar { width: 30px; justify-content: center; padding-inline: 0; }
-.m3d-borrador-selectores .picker-trigger { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m3d-borrador-selectores .picker-trigger { max-width: 160px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .m3d-editor-panel > .m3d-borrador[data-proveedor] .m3d-borrador-selectores .picker-trigger,
 .m3d-editor-panel > .m3d-borrador[data-proveedor] .m3d-borrador-selectores .afinar-boton {
   border-color: color-mix(in srgb, var(--acento-modelo) 48%, var(--line));
@@ -629,14 +629,14 @@ body .m3d-editor-panel .m3d-borrador { flex: none; width: 100%; box-sizing: bord
   background: color-mix(in srgb, var(--acento-modelo) 82%, var(--text));
 }
 @media (max-width: 420px) {
-  .m3d-editor-panel > .m3d-borrador .m3d-borrador-controles { grid-template-columns: 1fr; }
+  .m3d-editor-panel > .m3d-borrador .m3d-borrador-controles { flex-direction: column; align-items: stretch; }
   .m3d-borrador-enviar { justify-content: flex-end; }
 }
 
 /* En la versión de venta el editor ocupa todo el lienzo, como el editor de Imágenes. */
-.m3d > .m3d-editor { width: 100%; max-width: none; padding-inline: clamp(14px, 3vw, 48px); }
+.m3d.m3d-editor, .m3d > .m3d-editor { width: 100%; max-width: none; padding-inline: clamp(14px, 3vw, 48px); }
 @media (max-width: 1040px) {
-  .m3d > .m3d-editor { padding-inline: 14px; }
+  .m3d.m3d-editor, .m3d > .m3d-editor { padding-inline: 14px; }
 }
 
 /* La cabecera del chat: solo el icono del modelo de IA, sin círculo, alineado a la derecha del título. */

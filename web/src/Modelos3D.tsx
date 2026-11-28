@@ -380,21 +380,23 @@ export const Modelos3D = memo(function Modelos3D({ modelosIA, modeloId, chats }:
       <div className="m3d-editor-cuerpo">
         <section className="m3d-editor-visual" aria-label="Vista previa del modelo 3D">
           <div ref={barraRef} className="m3d-editor-herramientas" role="toolbar" aria-label="Herramientas de modelado 3D">
-            <Picker flotante ayuda={ayudaOperaciones3D} etiqueta="Crear modelo" className="m3d-selector-herramientas m3d-selector-crear"
-              menuClassName="m3d-menu-herramientas" menuWidth={280} value="" label={<span className="m3d-etiqueta-herramienta"><Icono de="crear" /><span>Crear modelo</span></span>}
-              onChange={elegirOperacion} groups={[{ label: 'Crear modelo', options: operacionesDe(['texto', 'imagen']) }]} />
-            <Picker flotante ayuda={ayudaOperaciones3D} etiqueta="Selección y marcado" className="m3d-selector-herramientas m3d-selector-seleccion"
-              menuClassName="m3d-menu-herramientas" menuWidth={300} value="" label={<span className="m3d-etiqueta-herramienta"><Icono de="seleccionar" /><span>Seleccionar</span></span>}
-              onChange={elegirOperacion} groups={[{ label: 'Trabajar sobre una zona', options: operacionesDe(['seleccionar', 'marcar', 'borrar', 'texturas']) }]} />
-            <Picker flotante ayuda={ayudaOperaciones3D} etiqueta="Geometría" className="m3d-selector-herramientas m3d-selector-geometria"
-              menuClassName="m3d-menu-herramientas" menuWidth={280} value="" label={<span className="m3d-etiqueta-herramienta"><Icono de="geometria" /><span>Geometría</span></span>}
-              onChange={elegirOperacion} groups={[{ label: 'Forma y malla', options: operacionesDe(['mejorar', 'remesh', 'reconstruir', 'suavizar', 'simetria', 'partes']) }]} />
-            <Picker flotante ayuda={ayudaOperaciones3D} etiqueta="Materiales y movimiento" className="m3d-selector-herramientas m3d-selector-materiales"
-              menuClassName="m3d-menu-herramientas" menuWidth={280} value="" label={<span className="m3d-etiqueta-herramienta"><Icono de="materiales" /><span>Materiales</span></span>}
-              onChange={elegirOperacion} groups={[{ label: 'Acabado y animación', options: operacionesDe(['materiales', 'rig', 'animar']) }]} />
-            <Picker flotante ayuda={ayudaOperaciones3D} etiqueta="Optimizar y exportar" className="m3d-selector-herramientas m3d-selector-optimizar"
-              menuClassName="m3d-menu-herramientas" menuWidth={280} value="" label={<span className="m3d-etiqueta-herramienta"><Icono de="optimizar" /><span>Optimizar</span></span>}
-              onChange={elegirOperacion} groups={[{ label: 'Preparar salida', options: operacionesDe(['optimizar']) }]} />
+            <div className="m3d-editor-operaciones">
+              <Picker flotante ayuda={ayudaOperaciones3D} etiqueta="Crear modelo" className="m3d-selector-herramientas m3d-selector-crear"
+                menuClassName="m3d-menu-herramientas" menuWidth={280} value="" label={<span className="m3d-etiqueta-herramienta"><Icono de="crear" /><span>Crear modelo</span></span>}
+                onChange={elegirOperacion} groups={[{ label: 'Crear modelo', options: operacionesDe(['texto', 'imagen']) }]} />
+              <Picker flotante ayuda={ayudaOperaciones3D} etiqueta="Selección y marcado" className="m3d-selector-herramientas m3d-selector-seleccion"
+                menuClassName="m3d-menu-herramientas" menuWidth={300} value="" label={<span className="m3d-etiqueta-herramienta"><Icono de="seleccionar" /><span>Seleccionar</span></span>}
+                onChange={elegirOperacion} groups={[{ label: 'Trabajar sobre una zona', options: operacionesDe(['seleccionar', 'marcar', 'borrar', 'texturas']) }]} />
+              <Picker flotante ayuda={ayudaOperaciones3D} etiqueta="Geometría" className="m3d-selector-herramientas m3d-selector-geometria"
+                menuClassName="m3d-menu-herramientas" menuWidth={280} value="" label={<span className="m3d-etiqueta-herramienta"><Icono de="geometria" /><span>Geometría</span></span>}
+                onChange={elegirOperacion} groups={[{ label: 'Forma y malla', options: operacionesDe(['mejorar', 'remesh', 'reconstruir', 'suavizar', 'simetria', 'partes']) }]} />
+              <Picker flotante ayuda={ayudaOperaciones3D} etiqueta="Materiales y movimiento" className="m3d-selector-herramientas m3d-selector-materiales"
+                menuClassName="m3d-menu-herramientas" menuWidth={280} value="" label={<span className="m3d-etiqueta-herramienta"><Icono de="materiales" /><span>Materiales</span></span>}
+                onChange={elegirOperacion} groups={[{ label: 'Acabado y animación', options: operacionesDe(['materiales', 'rig', 'animar']) }]} />
+              <Picker flotante ayuda={ayudaOperaciones3D} etiqueta="Optimizar y exportar" className="m3d-selector-herramientas m3d-selector-optimizar"
+                menuClassName="m3d-menu-herramientas" menuWidth={280} value="" label={<span className="m3d-etiqueta-herramienta"><Icono de="optimizar" /><span>Optimizar</span></span>}
+                onChange={elegirOperacion} groups={[{ label: 'Preparar salida', options: operacionesDe(['optimizar']) }]} />
+            </div>
           </div>
           <div className={`m3d-editor-visor${vistaFijada ? ' m3d-editor-visor-fijado' : ''}`}>
             {enEditor
