@@ -35,3 +35,4 @@ dist
 /skills/synced/
 # Un repo aparte que comparta esta carpeta, para respaldar lo de arriba.
 /.privado.git/
+meshy-ai-to-stl/
