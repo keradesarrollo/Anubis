@@ -390,9 +390,12 @@ export const Modelos3D = memo(function Modelos3D({ modelosIA, modeloId, chats }:
               <Picker flotante ayuda={ayudaOperaciones3D} etiqueta="Geometría" className="m3d-selector-herramientas m3d-selector-geometria"
                 menuClassName="m3d-menu-herramientas" menuWidth={280} value="" label={<span className="m3d-etiqueta-herramienta"><Icono de="geometria" /><span>Geometría</span></span>}
                 onChange={elegirOperacion} groups={[{ label: 'Forma y malla', options: operacionesDe(['mejorar', 'remesh', 'reconstruir', 'suavizar', 'simetria', 'partes']) }]} />
-              <Picker flotante ayuda={ayudaOperaciones3D} etiqueta="Materiales y movimiento" className="m3d-selector-herramientas m3d-selector-materiales"
+              <Picker flotante ayuda={ayudaOperaciones3D} etiqueta="Materiales" className="m3d-selector-herramientas m3d-selector-materiales"
                 menuClassName="m3d-menu-herramientas" menuWidth={280} value="" label={<span className="m3d-etiqueta-herramienta"><Icono de="materiales" /><span>Materiales</span></span>}
-                onChange={elegirOperacion} groups={[{ label: 'Acabado y animación', options: operacionesDe(['materiales', 'rig', 'animar']) }]} />
+                onChange={elegirOperacion} groups={[{ label: 'Materiales y texturas', options: operacionesDe(['materiales', 'texturas']) }]} />
+              <Picker flotante ayuda={ayudaOperaciones3D} etiqueta="Esqueleto y animación" className="m3d-selector-herramientas m3d-selector-rig"
+                menuClassName="m3d-menu-herramientas" menuWidth={280} value="" label={<span className="m3d-etiqueta-herramienta"><Icono de="personas" /><span>Esqueleto / Rig</span></span>}
+                onChange={elegirOperacion} groups={[{ label: 'Articulaciones y movimiento', options: operacionesDe(['rig', 'animar']) }]} />
               <Picker flotante ayuda={ayudaOperaciones3D} etiqueta="Optimizar y exportar" className="m3d-selector-herramientas m3d-selector-optimizar"
                 menuClassName="m3d-menu-herramientas" menuWidth={280} value="" label={<span className="m3d-etiqueta-herramienta"><Icono de="optimizar" /><span>Optimizar</span></span>}
                 onChange={elegirOperacion} groups={[{ label: 'Preparar salida', options: operacionesDe(['optimizar']) }]} />

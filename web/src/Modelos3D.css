@@ -354,6 +354,7 @@ body .m3d-compositor.composer { --acento-modelo: var(--acento-imagen); margin: 0
 .m3d-selector-geometria { --tinte-editor: var(--acento-imagen); }
 .m3d-selector-seleccion { --tinte-editor: var(--bad); }
 .m3d-selector-materiales { --tinte-editor: var(--acento-voz); }
+.m3d-selector-rig { --tinte-editor: var(--acento-modelo); }
 .m3d-selector-optimizar { --tinte-editor: var(--amber); }
 .m3d-selector-herramientas .picker-trigger {
   display: inline-flex; align-items: center; gap: 7px; min-height: 36px; max-width: 100%; padding: 5px 9px;
